@@ -42,6 +42,18 @@ import os, sys, re ....
 
 ## 2/ Read, 
 
+### QR_Fonction pour creer une copie du fichier sam + nettoyage 
+def extractionSam(fichierE, fichierS):
+    """Copie un fichier SAM en ignorant les lignes commençant par @ et en gardant les colonnes 1 à 9."""
+    with open(fichierE, "r", encoding="utf-8") as fin, \
+         open(fichierS, "w", encoding="utf-8") as fout:
+
+        for line in fin:
+            if line.startswith("@"):
+                continue # saute les lignes commençants par @
+            cols = line.rstrip("\n").split("\t")
+            fout.write("\t".join(cols[0:9]) + "\n")
+
 ## 3/ Store,
 
 ## 4/ Analyse 
@@ -169,7 +181,83 @@ def globalPercentCigar():
                         +"Sequence Match : "+str(round(Egal/nbReads,2))+"\n"
                         +"Sequence Mismatch : "+str(round(X/nbReads,2))+"\n")
 
+##### QR_Partie Position
 
+MOTIF_POS = re.compile(r"^(?!@)\S+\s+\d+\s+\S+\s+(\d+)")
+### Analyse de la repartition des reads le long de la sequence
+def readInterval(fichier_sam, taille_intervalle=100000):
+  """Compte les reads (colonne 4) par fenêtres régulières de taille fixe."""
+  if not os.path.isfile(fichier_sam):
+    sys.exit(f"Erreur : le fichier '{fichier_sam}' est introuvable.")
+
+  compteur = {}
+  with open(fichier_sam, "r", encoding="utf-8") as f:
+    for ligne in f:
+      match = MOTIF_POS.match(ligne)
+      if not match:
+        continue
+
+      pos = int(match.group(1))
+      if pos == 0:  # Ignore les reads non mappés
+        continue
+
+      debut = ((pos - 1) // taille_intervalle) * taille_intervalle + 1
+      fin = debut + taille_intervalle - 1
+      intervalle = (debut, fin)
+      compteur[intervalle] = compteur.get(intervalle, 0) + 1
+
+  return dict(sorted(compteur.items()))
+
+### Analyse du nb de read dans un intervalle précise
+def readPositionSelection(fichier_sam, debut, fin):
+  """Compte les reads dont la position (colonne 4) est comprise dans [debut, fin]."""
+  if not os.path.isfile(fichier_sam):
+    sys.exit(f"Erreur : le fichier '{fichier_sam}' est introuvable.")
+
+  total = 0
+  with open(fichier_sam, "r", encoding="utf-8") as f:
+    for ligne in f:
+      match = MOTIF_POS.match(ligne)
+      if match:
+        pos = int(match.group(1))
+        if pos != 0 and debut <= pos <= fin:
+          total += 1
+
+  return total
+
+def hist(compteur, largeur_max=40):
+  """Mise en forme sous forme de tableau de la position des reads"""
+  if not compteur:
+    print("Aucun read mappé trouvé.")
+    return
+  total = sum(compteur.values())
+  val_max = max(compteur.values())
+  val_min = min(compteur.values())
+  moyenne = total / len(compteur)
+  # Largeurs dynamiques pour un alignement parfait des colonnes
+  w_pos = len(str(max(fin for _, fin in compteur)))
+  w_nb = len(str(val_max))
+  entete = (
+      f"{'Intervalle (pb)':^{w_pos * 2 + 5}} | {'Reads':^{w_nb + 9}} |"
+      " Distribution"
+  )
+  separateur = "-" * (len(entete) + largeur_max - 12)
+  print(separateur)
+  print(entete)
+  print(separateur)
+  for (debut, fin), nb in compteur.items():
+    pct = (nb / total) * 100
+    longueur_barre = int((nb / val_max) * largeur_max)
+    barre = "X" * longueur_barre
+    print(
+        f"[{debut:>{w_pos}} - {fin:>{w_pos}}] | {nb:>{w_nb}} ({pct:>5.2f}%) |"
+        f" {barre}"
+    )
+  print(separateur)
+  print(
+      f"Total : {total} reads | Fenetre : {len(compteur)} | "
+      f"Min : {val_min} | Max : {val_max} | Moyenne : {moyenne:.1f}"
+  )
  
 #### Summarise the results ####
 
