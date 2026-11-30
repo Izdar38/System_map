@@ -92,19 +92,52 @@ def partiallyMapped(sam_line):
     
     partially_mapped_count = 0
 
-    with open ("only_partially_mapped.fasta", "a+") as partillay_mapped_fasta, open("summary_partially_mapped.txt", "w") as summary_file:
+    with open ("only_partially_mapped.fasta", "a+") as partially_mapped_fasta, open("summary_partially_mapped.txt", "w") as summary_file:
         for line in sam_line:
             col_line = line.split("\t")
             flag = flagBinary(col_line[1]) # We compute the same 
 
             if int(flag[-2]) == 1: 
-                if col_line[5] != "100M":
+                if col_line[5] != "100M": # Ne fait sens que si tous les reads font 100 bases de longueur
                     partially_mapped_count += 1
-                    partillay_mapped_fasta.write(toStringOutput(line))
+                    partially_mapped_fasta.write(toStringOutput(line))
 
         summary_file.write("Total partially mapped reads: " + str(partially_mapped_count) + "\n") 
         return partially_mapped_count
 
+#### Analyze the mapped reads ####
+def mapped(sam_line):
+
+    total_reads = 0
+
+    for line in sam_line:
+        total_reads += 1
+
+    unmapped_count = unmapped(sam_line) # Fais appel aux fonctions définies précédemments
+    partially_mapped_count = partiallyMapped(sam_line) 
+
+    mapped_count = total_reads - unmapped_count - partially_mapped_count
+
+    with open("summary_mapped.txt", "w") as summary_file:
+        summary_file.write("Total mapped reads: " + str(mapped_count) + "\n")
+
+    return mapped_count        
+
+#### Count the number of reads for each flag ####
+def countFlags(sam_line):
+
+    flag_count = {}
+
+    for line in sam_line:
+        col_line = line.split("\t")
+        flag = int(col_line[1])
+
+        if flag in flag_count:  # Test dictionnaire
+            flag_count[flag] += 1
+        else:
+            flag_count[flag] = 1
+
+    return flag_count
 
 ### Analyse the CIGAR = regular expression that summarise each read alignment ###
 def readCigar(cigar): 
@@ -290,9 +323,25 @@ def hist(compteur, largeur_max=40):
  
 #### Summarise the results ####
 
-def Summary(fileName):
-    
-   
+def Summary(fileName, total_reads, unmapped_count,
+            partially_mapped_count, mapped_count, flag_count):
+
+    with open(fileName, "w") as summary_file:
+        summary_file.write("~~~~~ MAPPING SUMMARY ~~~~~\n")
+        summary_file.write("Total reads: " + str(total_reads) + "\n")
+        summary_file.write("Unmapped reads: " + str(unmapped_count) + "\n")
+        summary_file.write("Partially mapped reads: " + str(partially_mapped_count) + "\n")
+        summary_file.write("Mapped reads: " + str(mapped_count) + "\n")
+        
+        summary_file.write("\n~~~~~ READS PER FLAG ~~~~~\n\n")
+        for flag, count in sorted(flag_count.items()): #retourne les compteurs par flag triés
+            summary_file.write("FLAG " + str(flag) + ": " + str(count) + " reads\n")
+        
+        summary_file.write("\n~~~~~ MAPPING QUALITY DISTRIBUTION ~~~~~\n\n")
+        for (debut, fin), count in sorted(qualite_counts.items()): #retourne les compteurs quality triés
+            summary_file.write(
+                str(debut) + "-" + str(fin) + ": " + str(count) + " reads\n"
+            )
 
 #### Main function ####
 
