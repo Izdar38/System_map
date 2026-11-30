@@ -225,6 +225,35 @@ def readPositionSelection(fichier_sam, debut, fin):
 
   return total
 
+
+##### QR_Partie Qualite
+MOTIF_QAL = re.compile(r"^(?!@)\S+\s+\d+\s+\S+\s+\d+\s+(\d+)") 
+
+### Analyse de la repartition des reads selon la qualité
+def readQualite(fichier_sam, taille_intervalle=10):
+  """Recupere les reads colonne 5."""
+  if not os.path.isfile(fichier_sam):
+    sys.exit(f"Erreur : le fichier '{fichier_sam}' est introuvable.")
+
+  compteur = {}
+  with open(fichier_sam, "r", encoding="utf-8") as f:
+    for ligne in f:
+      match = MOTIF_QAL.match(ligne)
+      if not match:
+        continue
+
+      qal = int(match.group(1))
+      if qal == 0:  # Ignore les reads non mappés
+        continue
+
+      debut = ((qal - 1) // taille_intervalle) * taille_intervalle + 1
+      fin = debut + taille_intervalle - 1
+      intervalle = (debut, fin)
+      compteur[intervalle] = compteur.get(intervalle, 0) + 1
+
+  return dict(sorted(compteur.items()))
+
+# mise en forme des resultats 
 def hist(compteur, largeur_max=40):
   """Mise en forme sous forme de tableau de la position des reads"""
   if not compteur:
