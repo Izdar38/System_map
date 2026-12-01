@@ -65,6 +65,11 @@ def extractionSam(fichierE, fichierS):
 
 ## 4/ Analyse 
 
+### QR_Fonction pour compter le nombre de reads par fenetre de taille fixe
+def toStringOutput(line):
+    fields = line.rstrip("\n").split("\t")
+    return f">{fields[0]}\n{fields[9]}\n"
+
 #### Convert the flag into binary ####
 def flagBinary(flag) :
 
@@ -113,22 +118,23 @@ def partiallyMapped(sam_line):
         return partially_mapped_count
 
 #### Analyze the mapped reads ####
-def mapped(sam_line):
+def mapped(sam_path):
+    with open(sam_path, "r", encoding="utf-8") as sam_file:
+        sam_lines = [
+            line for line in sam_file
+            if line.strip() and not line.startswith("@")
+        ]
 
-    total_reads = 0
-
-    for line in sam_line:
-        total_reads += 1
-
-    unmapped_count = unmapped(sam_line) # Fais appel aux fonctions définies précédemments
-    partially_mapped_count = partiallyMapped(sam_line) 
+    total_reads = len(sam_lines)
+    unmapped_count = unmapped(sam_lines)
+    partially_mapped_count = partiallyMapped(sam_lines)
 
     mapped_count = total_reads - unmapped_count - partially_mapped_count
 
     with open("summary_mapped.txt", "w") as summary_file:
         summary_file.write("Total mapped reads: " + str(mapped_count) + "\n")
 
-    return mapped_count        
+    return total_reads, unmapped_count, partially_mapped_count,mapped_count
 
 #### Count the number of reads for each flag ####
 def countFlags(sam_line):
@@ -328,7 +334,7 @@ def hist(compteur, largeur_max=40):
 #### Summarise the results ####
 
 def Summary(fileName, total_reads, unmapped_count,
-            partially_mapped_count, mapped_count, flag_count):
+            partially_mapped_count, mapped_count, flag_count, qualite_counts):
 
     with open(fileName, "w") as summary_file:
         summary_file.write("~~~~~ MAPPING SUMMARY ~~~~~\n")
@@ -352,12 +358,14 @@ def Summary(fileName, total_reads, unmapped_count,
 def main(argv):
     manuel = "-m" in argv or "--manual" in argv
     help = "-h" in argv or "--help" in argv
+    output = "-o" in argv or "--output" in argv
     if len(argv) < 1 or help :
         print("Usage: SamReader.py <input_file.sam> [-m/--manual] [-h/--help]")
     elif len(argv) >= 1:
         fichier_sam = argv[0]
         extractionSam(fichier_sam,"fichierTravaille.sam")
         checkFileExistence(fichier_sam)
+        
         if manuel:
           print("Analyzing SAM file:", fichier_sam)
           x=input("\nOptions:\na)Compte les reads mappés\nb)Comment les reads sont mappés\nc)Repartion des reads\nd)Qualite des reads\nEntrez votre choix (a, b, c ou d): ")
@@ -372,6 +380,12 @@ def main(argv):
             qualite_counts = readQualite("fichierTravaille.sam")
             hist(qualite_counts)
         
+        if output:
+            total_reads, unmapped_count, partially_mapped_count, mapped_count = mapped(fichier_sam)
+            with open("fichierTravaille.sam", encoding="utf-8") as sam_file:
+                flag_count = countFlags(sam_file)
+            qualite_counts = readQualite("fichierTravaille.sam")
+            Summary("summary.txt",total_reads,unmapped_count,partially_mapped_count,mapped_count,flag_count,qualite_counts)
 
 ############### LAUNCH THE SCRIPT ###############
 
@@ -379,6 +393,7 @@ if __name__ == "__main__":
     main(sys.argv[1:]) # permet de ne pas prendre en compte le nom du script dans les arguments
     
     
+#print(countFlags(open("fichierTravaille.sam","r",encoding="utf-8")))
 
 
 
