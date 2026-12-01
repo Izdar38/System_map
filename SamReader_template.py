@@ -6,7 +6,7 @@ __authors__ = ("XXX", "XXX")
 __contact__ = ("XXX@etu.umontpellier.fr","XXX@etu.umontpellier.fr")
 __version__ = "0.0.1"
 __date__ = "12/14/2021"
-__licence__ ="This program is free software: you can redistribute it and/or modify
+__licence__ ="""This program is free software: you can redistribute it and/or modify 
         it under the terms of the GNU General Public License as published by
         the Free Software Foundation, either version 3 of the License, or
         (at your option) any later version.
@@ -15,7 +15,7 @@ __licence__ ="This program is free software: you can redistribute it and/or modi
         MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
         GNU General Public License for more details.
         You should have received a copy of the GNU General Public License
-        along with this program. If not, see <https://www.gnu.org/licenses/>."
+        along with this program. If not, see <https://www.gnu.org/licenses/>."""
 
 
      
@@ -33,12 +33,19 @@ __licence__ ="This program is free software: you can redistribute it and/or modi
 
 ############### IMPORT MODULES ###############
 
-import os, sys, re ....
+import os, sys, re
 
 
 ############### FUNCTIONS TO :
 
 ## 1/ Check, 
+
+### QR_Fonction pour verifier si le fichier existe (rajouter verification si le fichier est un sam)
+def checkFileExistence(fichier_sam):
+  if not os.path.isfile(fichier_sam):
+    sys.exit(f"Erreur : le fichier '{fichier_sam}' est introuvable.")
+  elif not fichier_sam.endswith(".sam"):
+    sys.exit(f"Erreur : le fichier '{fichier_sam}' n'est pas un fichier SAM valide.")
 
 ## 2/ Read, 
 
@@ -265,9 +272,6 @@ MOTIF_QAL = re.compile(r"^(?!@)\S+\s+\d+\s+\S+\s+\d+\s+(\d+)")
 ### Analyse de la repartition des reads selon la qualité
 def readQualite(fichier_sam, taille_intervalle=10):
   """Recupere les reads colonne 5."""
-  if not os.path.isfile(fichier_sam):
-    sys.exit(f"Erreur : le fichier '{fichier_sam}' est introuvable.")
-
   compteur = {}
   with open(fichier_sam, "r", encoding="utf-8") as f:
     for ligne in f:
@@ -346,13 +350,35 @@ def Summary(fileName, total_reads, unmapped_count,
 #### Main function ####
 
 def main(argv):
-    
+    manuel = "-m" in argv or "--manual" in argv
+    help = "-h" in argv or "--help" in argv
+    if len(argv) < 1 or help :
+        print("Usage: SamReader.py <input_file.sam> [-m/--manual] [-h/--help]")
+    elif len(argv) >= 1:
+        fichier_sam = argv[0]
+        extractionSam(fichier_sam,"fichierTravaille.sam")
+        checkFileExistence(fichier_sam)
+        if manuel:
+          print("Analyzing SAM file:", fichier_sam)
+          x=input("\nOptions:\na)Compte les reads mappés\nb)Comment les reads sont mappés\nc)Repartion des reads\nd)Qualite des reads\nEntrez votre choix (a, b, c ou d): ")
+          if x == "a":
+            print("")
+          elif x == "b":
+            print("")
+          elif x == "c":
+            position_counts = readInterval("fichierTravaille.sam")
+            hist(position_counts)
+          elif x == "d":
+            qualite_counts = readQualite("fichierTravaille.sam")
+            hist(qualite_counts)
+        
 
 ############### LAUNCH THE SCRIPT ###############
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
-
+    main(sys.argv[1:]) # permet de ne pas prendre en compte le nom du script dans les arguments
+    
+    
 
 
 
