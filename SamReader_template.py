@@ -35,6 +35,22 @@ __licence__ ="""This program is free software: you can redistribute it and/or mo
 
 import os, sys, re
 
+############### FLAG DESCRIPTIONS ###############
+
+flag_descriptions = {   # dico
+    "read_paired": "Read appartenant à une paire",
+    "read mapped in proper_pair": "Read et partenaire correctement alignés",
+    "read_unmapped": "Read non aligné",
+    "mate_unmapped": "Partenaire non aligné",
+    "read_reverse_strand": "Read aligné sur le brin inverse",
+    "mate_reverse_strand": "Partenaire aligné sur le brin inverse",
+    "first_in_pair": "Premier read de la paire",
+    "second_in_pair": "Second read de la paire",
+    "not_primary_alignment": "Alignement secondaire",
+    "read_failed_filtering": "Échec du contrôle qualité",
+    "PCR_or_duplicate": "Doublon PCR ou optique",
+    "supplementary_alignment": "Alignement supplémentaire"
+}
 
 ############### FUNCTIONS TO :
 
@@ -118,10 +134,10 @@ def partiallyMapped(sam_line):
         return partially_mapped_count
 
 #### Analyze the mapped reads ####
-def mapped(sam_path):
-    with open(sam_path, "r", encoding="utf-8") as sam_file:
+def mapped(fichier_sam):
+    with open(fichier_sam, "r", encoding="utf-8") as fichier_sam:
         sam_lines = [
-            line for line in sam_file
+            line for line in fichier_sam
             if line.strip() and not line.startswith("@")
         ]
 
@@ -152,10 +168,66 @@ def countFlags(sam_line):
 
     return flag_count
 
+#### Decode the SAM FLAG ####
+def decodeFlag(flag):
+
+    flagB = flagBinary(flag)
+
+    properties = {
+        "read_paired": int(flagB[-1]),
+        "read mapped in proper_pair": int(flagB[-2]),
+        "read_unmapped": int(flagB[-3]),
+        "mate_unmapped": int(flagB[-4]),
+        "read_reverse_strand": int(flagB[-5]),
+        "mate_reverse_strand": int(flagB[-6]),
+        "first_in_pair": int(flagB[-7]),
+        "second_in_pair": int(flagB[-8]),
+        "not_primary_alignment": int(flagB[-9]),
+        "read_failed_filtering": int(flagB[-10]),
+        "PCR_or_duplicate": int(flagB[-11]),
+        "supplementary_alignment": int(flagB[-12])
+    }
+
+    return properties    
+
+#### Count mapped, unmapped and partially mapped reads ####
+def analyzeMapping(fichier_sam):
+
+    total_reads = 0    # Initialisation
+    unmapped_count = 0
+    partially_mapped_count = 0
+    mapped_count = 0
+
+    flag_count = {}
+
+    with open(fichier_sam, "r", encoding="utf-8") as fichier_sam:
+        for line in fichier_sam:
+            if line.startswith("@") or not line.strip():    # Reads only
+                continue
+            col_line = line.rstrip("\n").split("\t")
+
+            flag = int(col_line[1])
+
+            properties = decodeFlag(flag) # Appel fonction
+            total_reads += 1
+            flag_count[flag] = flag_count.get(flag, 0) + 1
+
+            if properties["read_unmapped"] == 1:
+                unmapped_count += 1
+
+            elif (properties["read_paired"] == 1
+                  and properties["mate_unmapped"] == 1):
+                partially_mapped_count += 1
+
+            else:
+                mapped_count += 1
+
+    return total_reads, unmapped_count, partially_mapped_count, mapped_count, flag_count
+
 ### Analyse the CIGAR = regular expression that summarise each read alignment ###
 def readCigar(cigar): 
    
-    ext = re.findall('\w',cigar) # split cigar 
+    ext = re.findall(r'\w',cigar) # split cigar 
     key=[] 
     value=[]    
     val=""
@@ -368,22 +440,41 @@ def main(argv):
         
         if manuel:
           print("Analyzing SAM file:", fichier_sam)
-          x=input("\nOptions:\na)Compte les reads mappés\nb)Comment les reads sont mappés\nc)Repartion des reads\nd)Qualite des reads\nEntrez votre choix (a, b, c ou d): ")
+          x=input("\nOptions:\na)Compte les reads mappés et non mappés\nb)Propriétés du mapping (flag)\nc)Repartion des reads\nd)Qualite des reads\nEntrez votre choix (a, b, c ou d): ")
           if x == "a":
-            print("")
+            total_reads, unmapped_count, partially_mapped_count, mapped_count, flag_count = analyzeMapping("fichierTravaille.sam")
+            print("\n~~~~~ MAPPING SUMMARY ~~~~~")
+            print("Total reads:", total_reads)
+            print("Unmapped reads:", unmapped_count)
+            print("Partially mapped reads:", partially_mapped_count)
+            print("Mapped reads:", mapped_count)
           elif x == "b":
-            print("")
+            flag_count = {}
+            with open("fichierTravaille.sam", encoding="utf-8") as fichier_sam:
+                flag_count = countFlags(fichier_sam)
+            print("\n~~~~~ FLAG DECODING ~~~~~")
+            for flag, count in sorted(flag_count.items()):
+                properties = decodeFlag(flag)
+                print("\nFLAG:", flag)
+                print("Number of reads:", count)
+                print("Binary:", "".join(flagBinary(flag)))
+                print("Properties:")
+                for property_name, value in properties.items():
+                    if value == 1:
+                        print(" -", property_name)
           elif x == "c":
             position_counts = readInterval("fichierTravaille.sam")
             hist(position_counts)
           elif x == "d":
             qualite_counts = readQualite("fichierTravaille.sam")
             hist(qualite_counts)
+          else:
+            print("Invalid choice.")
         
         if output:
-            total_reads, unmapped_count, partially_mapped_count, mapped_count = mapped(fichier_sam)
-            with open("fichierTravaille.sam", encoding="utf-8") as sam_file:
-                flag_count = countFlags(sam_file)
+            total_reads, unmapped_count, partially_mapped_count, mapped_count, flag_count = analyzeMapping(fichier_sam)
+            with open("fichierTravaille.sam", encoding="utf-8") as fichier_sam:
+                flag_count = countFlags(fichier_sam)
             qualite_counts = readQualite("fichierTravaille.sam")
             Summary("summary.txt",total_reads,unmapped_count,partially_mapped_count,mapped_count,flag_count,qualite_counts)
 
