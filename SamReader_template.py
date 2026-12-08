@@ -98,60 +98,6 @@ def flagBinary(flag) :
             flagB.insert(0,'0') # We insert 0 to complete until the maximal flag size.
     return flagB
 
-
-#### Analyze the unmapped reads (not paired) ####
-def unmapped(sam_line):
-    
-    unmapped_count = 0
-    with open ("only_unmapped.fasta", "a+") as unmapped_fasta, open("summary_unmapped.txt", "w") as summary_file:
-        for line in sam_line:
-            col_line = line.split("\t")
-            flag = flagBinary(col_line[1])
-
-            if int(flag[-3]) == 1:
-                unmapped_count += 1
-                unmapped_fasta.write(toStringOutput(line))
-
-        summary_file.write("Total unmapped reads: " + str(unmapped_count) + "\n") 
-        return unmapped_count
-
-#### Analyze the partially mapped reads ####
-def partiallyMapped(sam_line):
-    
-    partially_mapped_count = 0
-
-    with open ("only_partially_mapped.fasta", "a+") as partially_mapped_fasta, open("summary_partially_mapped.txt", "w") as summary_file:
-        for line in sam_line:
-            col_line = line.split("\t")
-            flag = flagBinary(col_line[1]) # We compute the same 
-
-            if int(flag[-2]) == 1: 
-                if col_line[5] != "100M": # Ne fait sens que si tous les reads font 100 bases de longueur
-                    partially_mapped_count += 1
-                    partially_mapped_fasta.write(toStringOutput(line))
-
-        summary_file.write("Total partially mapped reads: " + str(partially_mapped_count) + "\n") 
-        return partially_mapped_count
-
-#### Analyze the mapped reads ####
-def mapped(fichier_sam):
-    with open(fichier_sam, "r", encoding="utf-8") as fichier_sam:
-        sam_lines = [
-            line for line in fichier_sam
-            if line.strip() and not line.startswith("@")
-        ]
-
-    total_reads = len(sam_lines)
-    unmapped_count = unmapped(sam_lines)
-    partially_mapped_count = partiallyMapped(sam_lines)
-
-    mapped_count = total_reads - unmapped_count - partially_mapped_count
-
-    with open("summary_mapped.txt", "w") as summary_file:
-        summary_file.write("Total mapped reads: " + str(mapped_count) + "\n")
-
-    return total_reads, unmapped_count, partially_mapped_count,mapped_count
-
 #### Count the number of reads for each flag ####
 def countFlags(sam_line):
 
