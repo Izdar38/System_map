@@ -20,7 +20,7 @@ Cloner le dépôt
    ```bash
    mkdir nom-du-depot
    cd nom-du-depot
-   git clone https://github.com/utilisateur/nom-du-depot.git
+   git clone https://github.com/Izdar38/System_map.git
    ```
 
 ## Utilisation
@@ -35,7 +35,8 @@ python3 SamReader.py <fichier_entree> [-o/-m]
 
 | Option | Raccourci | Description | Obligatoire | Défaut |
 | :--- | :--- | :--- | :---: | :--- |
-| `--output` | `-o` | Chemin vers le fichier de sortie | Non | `resultat.txt` |
+| `--manuel` | `-m` | Navigation en mode interaction avec utilisateur | Non | — |
+| `--output` | `-o` | Generation fichier resumer | Non | `summary.txt` |
 | `--help` | `-h` | Affiche l'aide du script | Non | — |
 
 ### Exemple concret
