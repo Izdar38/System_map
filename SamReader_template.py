@@ -63,6 +63,21 @@ def checkFileExistence(fichier_sam):
   elif not fichier_sam.endswith(".sam"):
     sys.exit(f"Erreur : le fichier '{fichier_sam}' n'est pas un fichier SAM valide.")
 
+def checkSamFileStructure(fichier_sam):
+    """Vérifie si le fichier SAM a une structure valide en vérifiant les lignes d'en-tête et les colonnes."""
+    with open(fichier_sam, "r", encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("@"):
+                continue  # Ignore les lignes d'en-tête
+            cols = line.rstrip("\n").split("\t")
+            if len(cols) < 11:
+                sys.exit(f"Erreur : le fichier '{fichier_sam}' n'a pas une structure SAM valide (moins de 11 colonnes).")
+
+def checkSamFileExtension(fichier_sam):
+    """Vérifie si le fichier a l'extension .sam."""
+    if not fichier_sam.endswith(".sam"):
+        sys.exit(f"Erreur : le fichier '{fichier_sam}' n'a pas l'extension .sam.")
+
 ## 2/ Read, 
 
 ### QR_Fonction pour creer une copie du fichier sam + nettoyage 
@@ -78,6 +93,8 @@ def extractionSam(fichierE, fichierS):
             fout.write("\t".join(cols[0:9]) + "\n")
 
 ## 3/ Store,
+
+# Stockage rapport final via une option ? 
 
 ## 4/ Analyse 
 
@@ -97,6 +114,8 @@ def flagBinary(flag) :
         for t in range(add):
             flagB.insert(0,'0') # We insert 0 to complete until the maximal flag size.
     return flagB
+
+
 
 #### Count the number of reads for each flag ####
 def countFlags(sam_line):
@@ -135,6 +154,20 @@ def decodeFlag(flag):
     }
 
     return properties    
+
+### QR_Pour selectionner les reads mappés et patial_mapped pour les options B, C et D sous forme de fichier temporaire
+
+def triReads(fichier_sam):
+    with open(fichier_sam, "r", encoding="utf-8") as sam_file, \
+         open("mapped_reads.sam", "w", encoding="utf-8") as mapped_file:
+        for line in sam_file:
+            if line.startswith("@") or not line.strip():
+                continue
+
+            col_line = line.rstrip("\n").split("\t")
+            flag = int(col_line[1])
+            if flag & 0x4 == 0:
+                mapped_file.write(line)
 
 #### Count mapped, unmapped and partially mapped reads ####
 def analyzeMapping(fichier_sam):
@@ -291,26 +324,29 @@ def readPositionSelection(fichier_sam, debut, fin):
 
 
 ##### QR_Partie Qualite
-MOTIF_QAL = re.compile(r"^(?!@)\S+\s+\d+\s+\S+\s+\d+\s+(\d+)") 
+def qualitesSam(fichier_sam):
+  with open(fichier_sam, "r", encoding="utf-8") as f:
+    for ligne in f:
+      if ligne.startswith("@") or not ligne.strip():
+        continue
+
+      colonnes = ligne.rstrip("\n").split("\t")
+      if len(colonnes) < 5:
+        continue
+      yield int(colonnes[4])
 
 ### Analyse de la repartition des reads selon la qualité
 def readQualite(fichier_sam, taille_intervalle=10):
   """Recupere les reads colonne 5."""
   compteur = {}
-  with open(fichier_sam, "r", encoding="utf-8") as f:
-    for ligne in f:
-      match = MOTIF_QAL.match(ligne)
-      if not match:
-        continue
-
-      qal = int(match.group(1))
-      if qal == 0:  # Ignore les reads non mappés
-        continue
-
+  for qal in qualitesSam(fichier_sam):
+    if qal == 0:
+      intervalle = (0, 0)
+    else:
       debut = ((qal - 1) // taille_intervalle) * taille_intervalle + 1
       fin = debut + taille_intervalle - 1
       intervalle = (debut, fin)
-      compteur[intervalle] = compteur.get(intervalle, 0) + 1
+    compteur[intervalle] = compteur.get(intervalle, 0) + 1
 
   return dict(sorted(compteur.items()))
 
@@ -323,7 +359,6 @@ def hist(compteur, largeur_max=40):
   total = sum(compteur.values())
   val_max = max(compteur.values())
   val_min = min(compteur.values())
-  moyenne = total / len(compteur)
   # Largeurs dynamiques pour un alignement parfait des colonnes
   w_pos = len(str(max(fin for _, fin in compteur)))
   w_nb = len(str(val_max))
@@ -346,7 +381,7 @@ def hist(compteur, largeur_max=40):
   print(separateur)
   print(
       f"Total : {total} reads | Fenetre : {len(compteur)} | "
-      f"Min : {val_min} | Max : {val_max} | Moyenne : {moyenne:.1f}"
+      f"Min : {val_min} | Max : {val_max}"
   )
  
 #### Summarise the results ####
@@ -383,10 +418,13 @@ def main(argv):
         fichier_sam = argv[0]
         extractionSam(fichier_sam,"fichierTravaille.sam")
         checkFileExistence(fichier_sam)
+        checkSamFileStructure(fichier_sam)
+        checkSamFileExtension(fichier_sam)
         
         if manuel:
           print("Analyzing SAM file:", fichier_sam)
           x=input("\nOptions:\na)Compte les reads mappés et non mappés\nb)Propriétés du mapping (flag)\nc)Repartion des reads\nd)Qualite des reads\nEntrez votre choix (a, b, c ou d): ")
+          triReads("fichierTravaille.sam") # Tri des reads mappés et partiellement mappés pour les options B, C et D
           if x == "a":
             total_reads, unmapped_count, partially_mapped_count, mapped_count, flag_count = analyzeMapping("fichierTravaille.sam")
             print("\n~~~~~ MAPPING SUMMARY ~~~~~")
@@ -396,7 +434,7 @@ def main(argv):
             print("Mapped reads:", mapped_count)
           elif x == "b":
             flag_count = {}
-            with open("fichierTravaille.sam", encoding="utf-8") as fichier_sam:
+            with open("mapped_reads.sam", encoding="utf-8") as fichier_sam:
                 flag_count = countFlags(fichier_sam)
             print("\n~~~~~ FLAG DECODING ~~~~~")
             for flag, count in sorted(flag_count.items()):
@@ -409,19 +447,20 @@ def main(argv):
                     if value == 1:
                         print(" -", property_name)
           elif x == "c":
-            position_counts = readInterval("fichierTravaille.sam")
+            position_counts = readInterval("mapped_reads.sam")
             hist(position_counts)
           elif x == "d":
-            qualite_counts = readQualite("fichierTravaille.sam")
+            qualite_counts = readQualite("mapped_reads.sam")
             hist(qualite_counts)
           else:
             print("Invalid choice.")
         
         if output:
             total_reads, unmapped_count, partially_mapped_count, mapped_count, flag_count = analyzeMapping(fichier_sam)
+            triReads(fichier_sam)
             with open("fichierTravaille.sam", encoding="utf-8") as fichier_sam:
                 flag_count = countFlags(fichier_sam)
-            qualite_counts = readQualite("fichierTravaille.sam")
+            qualite_counts = readQualite("mapped_reads.sam")
             Summary("summary.txt",total_reads,unmapped_count,partially_mapped_count,mapped_count,flag_count,qualite_counts)
 
 ############### LAUNCH THE SCRIPT ###############
