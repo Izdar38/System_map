@@ -463,11 +463,13 @@ def main(argv):
         if output:
             total_reads, unmapped_count, partially_mapped_count, mapped_count, flag_count = analyzeMapping(fichier_sam)
             triReads(fichier_sam)
-            with open("fichierTravaille.sam", encoding="utf-8") as fichier_sam:
+            with open("mapped_reads.sam", encoding="utf-8") as fichier_sam:
                 flag_count = countFlags(fichier_sam)
-            qualite_counts = readQualite("fichierTravaille.sam")
-            position_counts = readInterval("fichierTravaille.sam")
-            Summary("summary.txt",total_reads,unmapped_count,partially_mapped_count,mapped_count,flag_count,qualite_counts)
+            qualite_counts = readQualite("mapped_reads.sam")
+            position_counts = readInterval("mapped_reads.sam")
+            Summary("summary.txt", total_reads, unmapped_count,
+                    partially_mapped_count, mapped_count, flag_count,
+                    qualite_counts, position_counts)
 
 ############### LAUNCH THE SCRIPT ###############
 
