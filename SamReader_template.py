@@ -421,10 +421,10 @@ def main(argv):
         print("Usage: SamReader.py <input_file.sam> [-m/--manual] [-h/--help]")
     elif len(argv) >= 1:
         fichier_sam = argv[0]
-        extractionSam(fichier_sam,"fichierTravaille.sam")
         checkFileExistence(fichier_sam)
-        checkSamFileStructure(fichier_sam)
         checkSamFileExtension(fichier_sam)
+        checkSamFileStructure(fichier_sam)
+        extractionSam(fichier_sam,"fichierTravaille.sam")
         
         if manuel:
           print("Analyzing SAM file:", fichier_sam)
