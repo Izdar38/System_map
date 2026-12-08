@@ -63,8 +63,20 @@ def checkFileExistence(fichier_sam):
   elif not fichier_sam.endswith(".sam"):
     sys.exit(f"Erreur : le fichier '{fichier_sam}' n'est pas un fichier SAM valide.")
 
-# Augmenter la fonction pour vérifier si le fichier est un fichier SAM valide en vérifiant l'extension du fichier.
-# La composition du fichier SAM avec les lignes @ et colonnes 
+def checkSamFileStructure(fichier_sam):
+    """Vérifie si le fichier SAM a une structure valide en vérifiant les lignes d'en-tête et les colonnes."""
+    with open(fichier_sam, "r", encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("@"):
+                continue  # Ignore les lignes d'en-tête
+            cols = line.rstrip("\n").split("\t")
+            if len(cols) < 11:
+                sys.exit(f"Erreur : le fichier '{fichier_sam}' n'a pas une structure SAM valide (moins de 11 colonnes).")
+
+def checkSamFileExtension(fichier_sam):
+    """Vérifie si le fichier a l'extension .sam."""
+    if not fichier_sam.endswith(".sam"):
+        sys.exit(f"Erreur : le fichier '{fichier_sam}' n'a pas l'extension .sam.")
 
 ## 2/ Read, 
 
@@ -458,6 +470,8 @@ def main(argv):
         fichier_sam = argv[0]
         extractionSam(fichier_sam,"fichierTravaille.sam")
         checkFileExistence(fichier_sam)
+        checkSamFileStructure(fichier_sam)
+        checkSamFileExtension(fichier_sam)
         
         if manuel:
           print("Analyzing SAM file:", fichier_sam)
