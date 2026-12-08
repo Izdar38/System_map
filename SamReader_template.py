@@ -387,24 +387,29 @@ def hist(compteur, largeur_max=40):
 #### Summarise the results ####
 
 def Summary(fileName, total_reads, unmapped_count,
-            partially_mapped_count, mapped_count, flag_count, qualite_counts):
+            partially_mapped_count, mapped_count, flag_count, qualite_counts, position_counts):
 
     with open(fileName, "w") as summary_file:
         summary_file.write("~~~~~ MAPPING SUMMARY ~~~~~\n")
         summary_file.write("Total reads: " + str(total_reads) + "\n")
-        summary_file.write("Unmapped reads: " + str(unmapped_count) + "\n")
-        summary_file.write("Partially mapped reads: " + str(partially_mapped_count) + "\n")
-        summary_file.write("Mapped reads: " + str(mapped_count) + "\n")
+        summary_file.write("Unmapped reads: " + str(unmapped_count) + " (" + str(round(unmapped_count*100/total_reads, 2)) + "%" + ") " + "\n")
+        summary_file.write("Partially mapped reads: " + str(partially_mapped_count) + " (" + str(round(partially_mapped_count*100/total_reads, 2)) + "%" + ") " + "\n")
+        summary_file.write("Mapped reads: " + str(mapped_count) + " (" + str(round(mapped_count*100/total_reads, 2)) + "%" + ") " + "\n")
         
         summary_file.write("\n~~~~~ READS PER FLAG ~~~~~\n\n")
         for flag, count in sorted(flag_count.items()): #retourne les compteurs par flag triés
-            summary_file.write("FLAG " + str(flag) + ": " + str(count) + " reads\n")
+            summary_file.write("FLAG " + str(flag) + ": " + str(count) + " (" + str(round(count*100/total_reads, 2)) + "%" + ") " + " reads\n")
         
         summary_file.write("\n~~~~~ MAPPING QUALITY DISTRIBUTION ~~~~~\n\n")
         for (debut, fin), count in sorted(qualite_counts.items()): #retourne les compteurs quality triés
             summary_file.write(
-                str(debut) + "-" + str(fin) + ": " + str(count) + " reads\n"
-            )
+                str(debut) + "-" + str(fin) + ": " + str(count) + " (" + str(round(count*100/total_reads, 2)) + "%" + ") " + " reads\n")
+
+        summary_file.write("\n~~~~~ POSITION DISTRIBUTION ~~~~~\n\n")
+        for (debut, fin), count in sorted(position_counts.items()):
+            summary_file.write(
+                str(debut) + "-" + str(fin) + ": " + str(count) + " (" + str(round(count*100/total_reads, 2)) + "%" + ") " + " reads\n")
+            
 
 #### Main function ####
 
@@ -460,7 +465,8 @@ def main(argv):
             triReads(fichier_sam)
             with open("fichierTravaille.sam", encoding="utf-8") as fichier_sam:
                 flag_count = countFlags(fichier_sam)
-            qualite_counts = readQualite("mapped_reads.sam")
+            qualite_counts = readQualite("fichierTravaille.sam")
+            position_counts = readInterval("fichierTravaille.sam")
             Summary("summary.txt",total_reads,unmapped_count,partially_mapped_count,mapped_count,flag_count,qualite_counts)
 
 ############### LAUNCH THE SCRIPT ###############
