@@ -42,18 +42,12 @@ Le chemin du fichier SAM peut être indiqué directement ou avec `-i`/`--input`.
 
 | Option | Raccourci | Description |
 | :--- | :--- | :--- |
-| `--input <fichier.sam>` | `-i <fichier.sam>` | Fichier SAM à analyser. Peut aussi être fourni directement comme premier argument. |
-| `--output <fichier.txt>` | `-o <fichier.txt>` | Génère un rapport texte au chemin indiqué. |
-| `--manual` | `-m` | Ouvre le menu interactif après l'analyse. |
-| `--help` | `-h` | Affiche la syntaxe du script. |
+| `--input <fichier.sam>` | `-i <fichier.sam>` | Fichier SAM à analyser (peut aussi être fourni directement comme premier argument) |
+| `--output <fichier.txt>` | `-o <fichier.txt>` | Génère un rapport texte au chemin indiqué |
+| `--manual` | `-m` | Ouvre le menu interactif |
+| `--help` | `-h` | Affiche la syntaxe du script |
 
 ### Exemples
-
-Analyser un fichier SAM :
-
-```bash
-python3 SamReader.py mapping.sam
-```
 
 Analyser un fichier et générer un rapport :
 
@@ -61,16 +55,10 @@ Analyser un fichier et générer un rapport :
 python3 SamReader.py -i mapping.sam -o Summary.txt
 ```
 
-Avec la syntaxe positionnelle :
-
-```bash
-python3 SamReader.py mapping.sam -o Summary.txt
-```
-
 Ouvrir le menu interactif :
 
 ```bash
-python3 SamReader.py mapping.sam --manual
+python3 SamReader.py -i mapping.sam --manual
 ```
 
 ## Licence
