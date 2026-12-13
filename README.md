@@ -1,4 +1,4 @@
-# SamReader.py
+# SamReader
 
 `SamReader.py` est un script Python léger qui analyse un fichier d'alignement au format SAM. Il produit des statistiques sur les alignements, les reads mappés, les flags, les qualités, les positions génomiques et les chaînes CIGAR.
 
