@@ -178,6 +178,22 @@ def analyzeMapping(fichier_sam):
     mapped_count = 0
 
     flag_count = {}
+    mapping_stats = {
+        "primary_alignments": 0,
+        "secondary_alignments": 0,
+        "supplementary_alignments": 0,
+        "total_mapped": 0,
+        "primary_mapped": 0,
+        "primary_unmapped": 0,
+        "properly_paired": 0,
+        "discordant_reads": 0,
+        "singletons": 0,
+        "inter_chromosomal": 0,
+        "inter_chromosomal_mapq5": 0,
+        "duplicates": 0,
+        "qc_failed": 0
+    }
+    cigar_counts = {}
 
     with open(fichier_sam, "r", encoding="utf-8") as fichier_sam:
         for line in fichier_sam:
@@ -190,6 +206,14 @@ def analyzeMapping(fichier_sam):
             properties = decodeFlag(flag) # Appel fonction
             total_reads += 1
             flag_count[flag] = flag_count.get(flag, 0) + 1
+            is_primary = not flag & (0x100 | 0x800)
+            read_mapped = not flag & 0x4
+            mate_mapped = not flag & 0x8
+
+            if flag & 0x400:
+                mapping_stats["duplicates"] += 1
+            if flag & 0x200:
+                mapping_stats["qc_failed"] += 1
 
             if properties["read_unmapped"] == 1:
                 unmapped_count += 1
@@ -200,8 +224,42 @@ def analyzeMapping(fichier_sam):
 
             else:
                 mapped_count += 1
+            if read_mapped:
+                mapping_stats["total_mapped"] += 1
 
-    return total_reads, unmapped_count, partially_mapped_count, mapped_count, flag_count
+            if not is_primary:
+                if flag & 0x100:
+                    mapping_stats["secondary_alignments"] += 1
+                if flag & 0x800:
+                    mapping_stats["supplementary_alignments"] += 1
+                continue
+
+            mapping_stats["primary_alignments"] += 1
+            if read_mapped:
+                mapping_stats["primary_mapped"] += 1
+                for length, operation in re.findall(
+                        r"(\d+)([MIDSHNP=X])", col_line[5]):
+                    length = int(length)
+                    cigar_counts[operation] = cigar_counts.get(operation, 0) + length
+            else:
+                mapping_stats["primary_unmapped"] += 1
+
+            if flag & 0x2:
+                mapping_stats["properly_paired"] += 1
+            if flag & 0x1 and read_mapped and mate_mapped and not flag & 0x2:
+                mapping_stats["discordant_reads"] += 1
+            if flag & 0x1 and read_mapped and not mate_mapped:
+                mapping_stats["singletons"] += 1
+
+            # Le premier mate représente la paire pour éviter de la compter deux fois.
+            if (flag & 0x40 and col_line[2] != "*"
+                    and col_line[6] != "*" and col_line[6] != "="):
+                mapping_stats["inter_chromosomal"] += 1
+                if int(col_line[4]) >= 5:
+                    mapping_stats["inter_chromosomal_mapq5"] += 1
+
+    return (total_reads, unmapped_count, partially_mapped_count,
+            mapped_count, flag_count, mapping_stats, cigar_counts)
 
 ### Analyse the CIGAR = regular expression that summarise each read alignment ###
 def readCigar(cigar): 
@@ -280,10 +338,10 @@ def globalPercentCigar():
 
 ##### QR_Partie Position
 
-MOTIF_POS = re.compile(r"^(?!@)\S+\s+\d+\s+\S+\s+(\d+)")
+MOTIF_POS = re.compile(r"^(?!@)\S+\s+\d+\s+(\S+)\s+(\d+)")
 ### Analyse de la repartition des reads le long de la sequence
 def readInterval(fichier_sam, taille_intervalle=100000):
-  """Compte les reads (colonne 4) par fenêtres régulières de taille fixe."""
+  """Compte les reads par chromosome et fenêtre régulière de taille fixe."""
   if not os.path.isfile(fichier_sam):
     sys.exit(f"Erreur : le fichier '{fichier_sam}' est introuvable.")
 
@@ -294,13 +352,14 @@ def readInterval(fichier_sam, taille_intervalle=100000):
       if not match:
         continue
 
-      pos = int(match.group(1))
-      if pos == 0:  # Ignore les reads non mappés
+      chromosome = match.group(1)
+      pos = int(match.group(2))
+      if pos == 0 or chromosome == "*":  # Ignore les reads non mappés
         continue
 
       debut = ((pos - 1) // taille_intervalle) * taille_intervalle + 1
       fin = debut + taille_intervalle - 1
-      intervalle = (debut, fin)
+      intervalle = (chromosome, debut, fin)
       compteur[intervalle] = compteur.get(intervalle, 0) + 1
 
   return dict(sorted(compteur.items()))
@@ -316,7 +375,7 @@ def readPositionSelection(fichier_sam, debut, fin):
     for ligne in f:
       match = MOTIF_POS.match(ligne)
       if match:
-        pos = int(match.group(1))
+        pos = int(match.group(2))
         if pos != 0 and debut <= pos <= fin:
           total += 1
 
@@ -359,10 +418,13 @@ def hist(compteur, largeur_max=40):
   total = sum(compteur.values())
   val_max = max(compteur.values())
   val_min = min(compteur.values())
+  par_chromosome = len(next(iter(compteur))) == 3
   # Largeurs dynamiques pour un alignement parfait des colonnes
-  w_pos = len(str(max(fin for _, fin in compteur)))
+  w_pos = len(str(max(intervalle[-1] for intervalle in compteur)))
   w_nb = len(str(val_max))
-  entete = (
+  w_chr = max(len(str(intervalle[0])) for intervalle in compteur) if par_chromosome else 0
+  entete = (f"{'Chromosome':^{w_chr}} | " if par_chromosome else "")
+  entete += (
       f"{'Intervalle (pb)':^{w_pos * 2 + 5}} | {'Reads':^{w_nb + 9}} |"
       " Distribution"
   )
@@ -370,12 +432,19 @@ def hist(compteur, largeur_max=40):
   print(separateur)
   print(entete)
   print(separateur)
-  for (debut, fin), nb in compteur.items():
+  for intervalle, nb in compteur.items():
+    if par_chromosome:
+      chromosome, debut, fin = intervalle
+      prefixe = f"{chromosome:>{w_chr}} | "
+    else:
+      debut, fin = intervalle
+      prefixe = ""
     pct = (nb / total) * 100
     longueur_barre = int((nb / val_max) * largeur_max)
     barre = "X" * longueur_barre
     print(
-        f"[{debut:>{w_pos}} - {fin:>{w_pos}}] | {nb:>{w_nb}} ({pct:>5.2f}%) |"
+        f"{prefixe}[{debut:>{w_pos}} - {fin:>{w_pos}}] | "
+        f"{nb:>{w_nb}} ({pct:>5.2f}%) |"
         f" {barre}"
     )
   print(separateur)
@@ -387,100 +456,217 @@ def hist(compteur, largeur_max=40):
 #### Summarise the results ####
 
 def Summary(fileName, total_reads, unmapped_count,
-            partially_mapped_count, mapped_count, flag_count, qualite_counts, position_counts):
+            partially_mapped_count, mapped_count, flag_count, qualite_counts,
+            position_counts, mapping_stats=None, cigar_counts=None):
+
+    mapping_stats = mapping_stats or {}
+
+    def write_count(summary_file, label, count, denominator):
+        percentage = round(count * 100 / denominator, 2) if denominator else 0.0
+        summary_file.write(f"{label}: {count} ({percentage}%)\n")
 
     with open(fileName, "w") as summary_file:
         summary_file.write("~~~~~ MAPPING SUMMARY ~~~~~\n")
-        summary_file.write("Total reads: " + str(total_reads) + "\n")
-        summary_file.write("Unmapped reads: " + str(unmapped_count) + " (" + str(round(unmapped_count*100/total_reads, 2)) + "%" + ") " + "\n")
-        summary_file.write("Partially mapped reads: " + str(partially_mapped_count) + " (" + str(round(partially_mapped_count*100/total_reads, 2)) + "%" + ") " + "\n")
-        summary_file.write("Mapped reads: " + str(mapped_count) + " (" + str(round(mapped_count*100/total_reads, 2)) + "%" + ") " + "\n")
+        write_count(summary_file, "Total alignments", total_reads, total_reads)
+        write_count(summary_file, "Primary alignments",
+                    mapping_stats.get("primary_alignments", 0), total_reads)
+        write_count(summary_file, "Secondary alignments",
+                    mapping_stats.get("secondary_alignments", 0), total_reads)
+        write_count(summary_file, "Supplementary alignments",
+                    mapping_stats.get("supplementary_alignments", 0), total_reads)
+        write_count(summary_file, "Mapped reads (total)",
+                    mapping_stats.get("total_mapped", 0), total_reads)
+        primary_count = mapping_stats.get("primary_alignments", 0)
+        write_count(summary_file, "Mapped reads (primary)",
+                    mapping_stats.get("primary_mapped", 0), primary_count)
+        write_count(summary_file, "Unmapped reads (primary)",
+                    mapping_stats.get("primary_unmapped", 0), primary_count)
+        for label, key in (
+                ("Properly paired reads", "properly_paired"),
+                ("Discordant reads", "discordant_reads"),
+                ("Singletons", "singletons"),
+                ("Inter-chromosomal pairs", "inter_chromosomal"),
+                ("Inter-chromosomal pairs (MAPQ >= 5)", "inter_chromosomal_mapq5")):
+            write_count(summary_file, label, mapping_stats.get(key, 0), primary_count)
+        for label, key in (("Duplicates", "duplicates"), ("QC-failed reads", "qc_failed")):
+            write_count(summary_file, label, mapping_stats.get(key, 0), total_reads)
         
         summary_file.write("\n~~~~~ READS PER FLAG ~~~~~\n\n")
         for flag, count in sorted(flag_count.items()): #retourne les compteurs par flag triés
-            summary_file.write("FLAG " + str(flag) + ": " + str(count) + " (" + str(round(count*100/total_reads, 2)) + "%" + ") " + " reads\n")
+            percentage = round(count * 100 / total_reads, 2) if total_reads else 0.0
+            summary_file.write(f"FLAG {flag}: {count} ({percentage}%) reads\n")
         
         summary_file.write("\n~~~~~ MAPPING QUALITY DISTRIBUTION ~~~~~\n\n")
+        qualite_total = sum(qualite_counts.values())
         for (debut, fin), count in sorted(qualite_counts.items()): #retourne les compteurs quality triés
-            summary_file.write(
-                str(debut) + "-" + str(fin) + ": " + str(count) + " (" + str(round(count*100/total_reads, 2)) + "%" + ") " + " reads\n")
+            percentage = round(count * 100 / qualite_total, 2) if qualite_total else 0.0
+            summary_file.write(f"{debut}-{fin}: {count} ({percentage}%) reads\n")
 
         summary_file.write("\n~~~~~ POSITION DISTRIBUTION ~~~~~\n\n")
-        for (debut, fin), count in sorted(position_counts.items()):
-            summary_file.write(
-                str(debut) + "-" + str(fin) + ": " + str(count) + " (" + str(round(count*100/total_reads, 2)) + "%" + ") " + " reads\n")
+        position_total = sum(position_counts.values())
+        for intervalle, count in sorted(position_counts.items()):
+            if len(intervalle) == 3:
+                chromosome, debut, fin = intervalle
+                label = f"{chromosome}: {debut}-{fin}"
+            else:
+                debut, fin = intervalle
+                label = f"{debut}-{fin}"
+            percentage = round(count * 100 / position_total, 2) if position_total else 0.0
+            summary_file.write(f"{label}: {count} ({percentage}%) reads\n")
+
+        summary_file.write("\n~~~~~ CIGAR DISTRIBUTION ~~~~~\n")
+        operations = ("M", "I", "D", "S", "H", "N", "P", "=", "X")
+        cigar_counts = cigar_counts or {}
+        total_cigar_length = sum(cigar_counts.values())
+        for operation in operations:
+            percentage = (round(cigar_counts.get(operation, 0) * 100
+                                / total_cigar_length, 2)
+                          if total_cigar_length else 0.0)
+            summary_file.write(f"{operation}: {percentage}%\n")
             
 
 #### Main function ####
 
 def main(argv):
-    manuel = "-m" in argv or "--manual" in argv
-    help = "-h" in argv or "--help" in argv
-    output = "-o" in argv or "--output" in argv
-    if len(argv) < 1 or help :
-        print("Usage: SamReader.py <input_file.sam> [-m/--manual] [-h/--help]")
-    elif len(argv) >= 1:
-        fichier_sam = argv[0]
-        checkFileExistence(fichier_sam)
-        checkSamFileExtension(fichier_sam)
-        checkSamFileStructure(fichier_sam)
-        extractionSam(fichier_sam,"fichierTravaille.sam")
-        
+    manuel = False
+    fichier_sam = None
+    fichier_sortie = None
+    aide = False
+    index = 0
+    while index < len(argv):
+        argument = argv[index]
+        if argument in ("-h", "--help"):
+            aide = True
+            index += 1
+        elif argument in ("-m", "--manual"):
+            manuel = True
+            index += 1
+        elif argument in ("-i", "--input", "-o", "--output"):
+            if index + 1 >= len(argv):
+                sys.exit(f"Erreur : une valeur est requise après '{argument}'.")
+            value = argv[index + 1]
+            if argument in ("-i", "--input"):
+                if fichier_sam is not None:
+                    sys.exit("Erreur : plusieurs fichiers d'entrée ont été fournis.")
+                fichier_sam = value
+            else:
+                fichier_sortie = value
+            index += 2
+        elif argument.startswith("-"):
+            sys.exit(f"Erreur : option inconnue '{argument}'.")
+        elif fichier_sam is None:
+            fichier_sam = argument
+            index += 1
+        else:
+            sys.exit(f"Erreur : argument inattendu '{argument}'.")
+
+    if aide:
+        print("Usage: SamReader.py [-i/--input] <input_file.sam> "
+              "[-o/--output <output_file.txt>] [-m/--manual] [-h/--help]")
+        return
+    if fichier_sam is None:
+        sys.exit("Usage: SamReader.py [-i/--input] <input_file.sam> "
+                 "[-o/--output <output_file.txt>] [-m/--manual] [-h/--help]")
+
+    checkFileExistence(fichier_sam)
+    checkSamFileExtension(fichier_sam)
+    checkSamFileStructure(fichier_sam)
+
+    fichiers_temporaires = []
+    try:
+        fichiers_temporaires.append("fichierTravaille.sam")
+        extractionSam(fichier_sam, "fichierTravaille.sam")
+        (total_reads, unmapped_count, partially_mapped_count, mapped_count,
+         flag_count, mapping_stats, cigar_counts) = analyzeMapping("fichierTravaille.sam")
+
         if manuel:
-          print("Analyzing SAM file:", fichier_sam)
-          x=input("\nOptions:\na)Compte les reads mappés et non mappés\nb)Propriétés du mapping (flag)\nc)Repartion des reads\nd)Qualite des reads\nEntrez votre choix (a, b, c ou d): ")
-          triReads("fichierTravaille.sam") # Tri des reads mappés et partiellement mappés pour les options B, C et D
-          if x == "a":
-            total_reads, unmapped_count, partially_mapped_count, mapped_count, flag_count = analyzeMapping("fichierTravaille.sam")
-            print("\n~~~~~ MAPPING SUMMARY ~~~~~")
-            print("Total reads:", total_reads)
-            print("Unmapped reads:", unmapped_count)
-            print("Partially mapped reads:", partially_mapped_count)
-            print("Mapped reads:", mapped_count)
-          elif x == "b":
-            flag_count = {}
-            with open("mapped_reads.sam", encoding="utf-8") as fichier_sam:
-                flag_count = countFlags(fichier_sam)
-            print("\n~~~~~ FLAG DECODING ~~~~~")
-            for flag, count in sorted(flag_count.items()):
-                properties = decodeFlag(flag)
-                print("\nFLAG:", flag)
-                print("Number of reads:", count)
-                print("Binary:", "".join(flagBinary(flag)))
-                print("Properties:")
-                for property_name, value in properties.items():
-                    if value == 1:
-                        print(" -", property_name)
-          elif x == "c":
-            position_counts = readInterval("mapped_reads.sam")
-            hist(position_counts)
-          elif x == "d":
+            print("Analyzing SAM file:", fichier_sam)
+            choix = input(
+                "\nOptions:\na) Compte les reads mappés et non mappés"
+                "\nb) Propriétés du mapping (flag)"
+                "\nc) Répartition des reads"
+                "\nd) Qualité des reads"
+                "\ne) Répartition CIGAR"
+                "\nEntrez votre choix (a, b, c, d ou e): "
+            )
+            if choix == "a":
+                print("\n~~~~~ MAPPING SUMMARY ~~~~~")
+                def affiche_compte(label, count, denominator):
+                    percentage = round(count * 100 / denominator, 2) if denominator else 0.0
+                    print(f"{label}: {count} ({percentage}%)")
+
+                affiche_compte("Total alignments", total_reads, total_reads)
+                affiche_compte("Mapped reads (total)",
+                               mapping_stats["total_mapped"], total_reads)
+                affiche_compte("Primary alignments",
+                               mapping_stats["primary_alignments"], total_reads)
+                affiche_compte("Secondary alignments",
+                               mapping_stats["secondary_alignments"], total_reads)
+                affiche_compte("Supplementary alignments",
+                               mapping_stats["supplementary_alignments"], total_reads)
+                affiche_compte("Mapped reads (primary)", mapping_stats["primary_mapped"],
+                               mapping_stats["primary_alignments"])
+                affiche_compte("Unmapped reads (primary)", mapping_stats["primary_unmapped"],
+                               mapping_stats["primary_alignments"])
+                for label, key in (
+                        ("Properly paired reads", "properly_paired"),
+                        ("Discordant reads", "discordant_reads"),
+                        ("Singletons", "singletons"),
+                        ("Inter-chromosomal pairs", "inter_chromosomal"),
+                        ("Inter-chromosomal pairs (MAPQ >= 5)", "inter_chromosomal_mapq5"),
+                        ):
+                    affiche_compte(label, mapping_stats[key],
+                                   mapping_stats["primary_alignments"])
+                for label, key in (("Duplicates", "duplicates"),
+                                   ("QC-failed reads", "qc_failed")):
+                    affiche_compte(label, mapping_stats[key], total_reads)
+            elif choix in ("b", "c", "d"):
+                fichiers_temporaires.append("mapped_reads.sam")
+                triReads("fichierTravaille.sam")
+                if choix == "b":
+                    with open("mapped_reads.sam", encoding="utf-8") as fichier_sam:
+                        mapped_flag_count = countFlags(fichier_sam)
+                    print("\n~~~~~ FLAG DECODING ~~~~~")
+                    for flag, count in sorted(mapped_flag_count.items()):
+                        properties = decodeFlag(flag)
+                        print("\nFLAG:", flag)
+                        print("Number of reads:", count)
+                        print("Binary:", "".join(flagBinary(flag)))
+                        print("Properties:")
+                        for property_name, value in properties.items():
+                            if value == 1:
+                                print(" -", property_name)
+                elif choix == "c":
+                    hist(readInterval("mapped_reads.sam"))
+                else:
+                    hist(readQualite("mapped_reads.sam"))
+            elif choix == "e":
+                print("\n~~~~~ CIGAR DISTRIBUTION ~~~~~")
+                operations = ("M", "I", "D", "S", "H", "N", "P", "=", "X")
+                total_cigar_length = sum(cigar_counts.values())
+                for operation in operations:
+                    percentage = (round(cigar_counts.get(operation, 0) * 100
+                                        / total_cigar_length, 2)
+                                  if total_cigar_length else 0.0)
+                    print(f"{operation}: {percentage}%")
+            else:
+                print("Invalid choice.")
+
+        if fichier_sortie is not None:
+            if "mapped_reads.sam" not in fichiers_temporaires:
+                fichiers_temporaires.append("mapped_reads.sam")
+                triReads("fichierTravaille.sam")
             qualite_counts = readQualite("mapped_reads.sam")
-            hist(qualite_counts)
-          else:
-            print("Invalid choice.")
-        
-        if output:
-            total_reads, unmapped_count, partially_mapped_count, mapped_count, flag_count = analyzeMapping(fichier_sam)
-            triReads(fichier_sam)
-            with open("mapped_reads.sam", encoding="utf-8") as fichier_sam:
-                flag_count = countFlags(fichier_sam)
-            qualite_counts = readQualite("mapped_reads.sam")
             position_counts = readInterval("mapped_reads.sam")
-            Summary("summary.txt", total_reads, unmapped_count,
+            Summary(fichier_sortie, total_reads, unmapped_count,
                     partially_mapped_count, mapped_count, flag_count,
-                    qualite_counts, position_counts)
+                    qualite_counts, position_counts, mapping_stats, cigar_counts)
+    finally:
+        for fichier_temporaire in fichiers_temporaires:
+            if os.path.exists(fichier_temporaire):
+                os.remove(fichier_temporaire)
 
 ############### LAUNCH THE SCRIPT ###############
 
 if __name__ == "__main__":
     main(sys.argv[1:]) # permet de ne pas prendre en compte le nom du script dans les arguments
-    
-    
-#print(countFlags(open("fichierTravaille.sam","r",encoding="utf-8")))
-
-
-
-
-
-
