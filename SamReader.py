@@ -616,6 +616,9 @@ def main(argv):
         if manuel:
             
             print("Analyse du fichier SAM :", fichier_sam)
+            if choix_directs:
+                choix_a_executer = choix_directs      # mode direct : pas de menu
+            else:
                 saisie = input(
                     "\nMenu :\na) Compter les reads mappées et non mappées"
                     "\nb) Propriétés des drapeaux (FLAG)"
@@ -631,6 +634,8 @@ def main(argv):
                 if not choix_a_executer or any(l not in choix_valides for l in saisie):
                     print("Choix invalide.")
                     choix_a_executer = []
+
+            for choix in choix_a_executer:
                 executer_choix(choix)
 
         if fichier_sortie is not None:
