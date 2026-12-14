@@ -475,9 +475,11 @@ def Summary(fileName, total_reads, unmapped_count,
             
 
 #### Main function ####
+choix_valides = "abcde"
 
 def main(argv):
     manuel = False
+    choix_directs = []
     fichier_sam = None
     fichier_sortie = None
     aide = False
@@ -490,6 +492,16 @@ def main(argv):
         elif argument in ("-m", "--manual"):
             manuel = True
             index += 1
+        elif re.fullmatch(r"-m[A-Za-z]+", argument):
+            manuel = True
+            for lettre in argument[2:].lower():
+                if lettre not in choix_valides:
+                    sys.exit(f"Erreur : option de menu inconnue '{lettre}' dans "
+                             f"'{argument}' (choix possibles : "
+                             f"{', '.join(choix_valides)}).")
+                if lettre not in choix_directs:   # évite les doublons (-maa)
+                    choix_directs.append(lettre)
+            index += 1                    
         elif argument in ("-i", "--input", "-o", "--output"):
             if index + 1 >= len(argv):
                 sys.exit(f"Erreur : une valeur est requise après '{argument}'.")
@@ -510,21 +522,96 @@ def main(argv):
             sys.exit(f"Erreur : argument inattendu '{argument}'.")
     if aide:
         print("Utilisation : SamReader.py [-i/--input] <fichier_entree.sam> "
-              "[-o/--output <fichier_rapport.txt>] [-m/--manual] [-h/--help]")
+              "[-o/--output <fichier_rapport.txt>] [-m/--manual | -m<a-e>...] [-h/--help]")
         return
     if fichier_sam is None:
         sys.exit("Utilisation : SamReader.py [-i/--input] <fichier_entree.sam> "
-                 "[-o/--output <fichier_rapport.txt>] [-m/--manual] [-h/--help]")
+                 "[-o/--output <fichier_rapport.txt>] [-m/--manual | -m<a-e>...] [-h/--help]")
 
     checkFileExistence(fichier_sam)
     checkSamFileStructure(fichier_sam)
 
     fichiers_temporaires = []
+
+    def preparer_mapped_reads():
+        if "mapped_reads.sam" not in fichiers_temporaires:
+            fichiers_temporaires.append("mapped_reads.sam")
+            triReads("fichierTravaille.sam")
+
     try:
         fichiers_temporaires.append("fichierTravaille.sam")
         extractionSam(fichier_sam, "fichierTravaille.sam")
         (total_reads, unmapped_count, partially_mapped_count, mapped_count,
          flag_count, mapping_stats, cigar_counts) = analyzeMapping("fichierTravaille.sam")
+
+        def executer_choix(choix):
+            if choix == "a":
+                print("\n~~~~~ RÉSUMÉ DU MAPPING ~~~~~")
+
+                def affiche_compte(label, count, denominator):
+                    percentage = round(count * 100 / denominator, 2) if denominator else 0.0
+                    print(f"{label}: {count} ({percentage}%)")
+
+                affiche_compte("Alignements totaux", total_reads, total_reads)
+                affiche_compte("Reads mappées (total)",
+                               mapping_stats["total_mapped"], total_reads)
+                affiche_compte("Alignements primaires",
+                               mapping_stats["primary_alignments"], total_reads)
+                affiche_compte("Alignements secondaires",
+                               mapping_stats["secondary_alignments"], total_reads)
+                affiche_compte("Alignements supplémentaires",
+                               mapping_stats["supplementary_alignments"], total_reads)
+                affiche_compte("Reads mappées (primaires)", mapping_stats["primary_mapped"],
+                               mapping_stats["primary_alignments"])
+                affiche_compte("Reads non mappées (primaires)", mapping_stats["primary_unmapped"],
+                               mapping_stats["primary_alignments"])
+                for label, key in (
+                        ("Reads correctement appariées", "properly_paired"),
+                        ("Reads discordantes", "discordant_reads"),
+                        ("Reads avec mate non mappé", "singletons"),
+                        ("Paires interchromosomiques", "inter_chromosomal"),
+                        ("Paires interchromosomiques (MAPQ >= 5)", "inter_chromosomal_mapq5"),
+                        ):
+                    affiche_compte(label, mapping_stats[key],
+                                   mapping_stats["primary_alignments"])
+                for label, key in (("Doublons", "duplicates"),
+                                   ("Reads échouées au contrôle qualité", "qc_failed")):
+                    affiche_compte(label, mapping_stats[key], total_reads)
+
+            elif choix == "b":
+                preparer_mapped_reads()
+                with open("mapped_reads.sam", encoding="utf-8") as f:
+                    mapped_flag_count = countFlags(f)
+                print("\n~~~~~ DÉCODAGE DES FLAGS ~~~~~")
+                for flag, count in sorted(mapped_flag_count.items()):
+                    properties = decodeFlag(flag)
+                    print("\nDrapeau (FLAG) :", flag)
+                    print("Nombre de lectures :", count)
+                    print("Représentation binaire :", "".join(flagBinary(flag)))
+                    print("Propriétés :")
+                    for property_name, value in properties.items():
+                        if value == 1:
+                            print(" -", flag_descriptions[property_name])
+
+            elif choix == "c":
+                preparer_mapped_reads()
+                print("\n~~~~~ RÉPARTITION DES READS ~~~~~")
+                hist(readInterval("mapped_reads.sam"))
+
+            elif choix == "d":
+                preparer_mapped_reads()
+                print("\n~~~~~ QUALITÉ DES READS ~~~~~")
+                hist(readQualite("mapped_reads.sam"))
+
+            elif choix == "e":
+                print("\n~~~~~ RÉPARTITION DU CIGAR ~~~~~")
+                operations = ("M", "I", "D", "S", "H", "N", "P", "=", "X")
+                total_cigar_length = sum(cigar_counts.values())
+                for operation in operations:
+                    percentage = (round(cigar_counts.get(operation, 0) * 100
+                                        / total_cigar_length, 2)
+                                  if total_cigar_length else 0.0)
+                    print(f"{operation}: {percentage}%")
 
         if manuel:
             print("Analyse du fichier SAM :", fichier_sam)
