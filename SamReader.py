@@ -70,9 +70,8 @@ def checkSamFileStructure(fichier_sam):
             if line.startswith("@"):
                 continue  # Ignore les lignes d'en-tête
             cols = line.rstrip("\n").split("\t")
-            if len(cols) < 11:
+            if len(cols) < 11: # remplacer par len(cols) != 11 ????
                 sys.exit(f"Erreur : le fichier '{fichier_sam}' n'a pas une structure SAM valide (moins de 11 colonnes).")
-
 
 
 ## 2/ Read, 
@@ -80,9 +79,7 @@ def checkSamFileStructure(fichier_sam):
 ### QR_Fonction pour creer une copie du fichier sam + nettoyage 
 def extractionSam(fichierE, fichierS):
     """Copie un fichier SAM en ignorant les lignes commençant par @ et en gardant les colonnes 1 à 9."""
-    with open(fichierE, "r", encoding="utf-8") as fin, \
-         open(fichierS, "w", encoding="utf-8") as fout:
-
+    with open(fichierE, "r", encoding="utf-8") as fin, open(fichierS, "w", encoding="utf-8") as fout:
         for line in fin:
             if line.startswith("@"):
                 continue # saute les lignes commençants par @
@@ -102,7 +99,6 @@ def toStringOutput(line):
 
 #### Convert the flag into binary ####
 def flagBinary(flag) :
-
     flagB = bin(int(flag)) # Transform the integer into a binary.
     flagB = flagB[2:] # Remove '0b' Example: '0b1001101' > '1001101'
     flagB = list(flagB) 
