@@ -73,10 +73,9 @@ def checkSamFileStructure(fichier_sam):
             if len(cols) < 11: # remplacer par len(cols) != 11 ????
                 sys.exit(f"Erreur : le fichier '{fichier_sam}' n'a pas une structure SAM valide (moins de 11 colonnes).")
 
-
 ## 2/ Read, 
 
-### QR_Fonction pour creer une copie du fichier sam + nettoyage 
+### QR_Fonction pour creer une copie du fichier sam + nettoyage   ??? utilité pour les autres fonctions ???
 def extractionSam(fichierE, fichierS):
     """Copie un fichier SAM en ignorant les lignes commençant par @ et en gardant les colonnes 1 à 9."""
     with open(fichierE, "r", encoding="utf-8") as fin, open(fichierS, "w", encoding="utf-8") as fout:
@@ -99,38 +98,30 @@ def toStringOutput(line):
 
 #### Convert the flag into binary ####
 def flagBinary(flag) :
-    flagB = bin(int(flag)) # Transform the integer into a binary.
-    flagB = flagB[2:] # Remove '0b' Example: '0b1001101' > '1001101'
+    flagB = bin(int(flag))
+    flagB = flagB[2:] # Remove '0b' '0b1001101' > '1001101'
     flagB = list(flagB) 
-    if len(flagB) < 12: # Size adjustement to 12 (maximal flag size)
-        add = 12 - len(flagB) # We compute the difference between the maximal flag size (12) and the length of the binary flag.
+    if len(flagB) < 12: 
+        add = 12 - len(flagB)
         for t in range(add):
             flagB.insert(0,'0') # We insert 0 to complete until the maximal flag size.
     return flagB
 
-
-
 #### Count the number of reads for each flag ####
 def countFlags(sam_line):
-
     flag_count = {}
-
     for line in sam_line:
         col_line = line.split("\t")
         flag = int(col_line[1])
-
         if flag in flag_count:  # Test dictionnaire
             flag_count[flag] += 1
         else:
             flag_count[flag] = 1
-
     return flag_count
 
 #### Decode the SAM FLAG ####
 def decodeFlag(flag):
-
     flagB = flagBinary(flag)
-
     properties = {
         "read_paired": int(flagB[-1]),
         "read mapped in proper_pair": int(flagB[-2]),
@@ -145,31 +136,25 @@ def decodeFlag(flag):
         "PCR_or_duplicate": int(flagB[-11]),
         "supplementary_alignment": int(flagB[-12])
     }
-
     return properties    
 
 ### QR_Pour selectionner les reads mappés et patial_mapped pour les options B, C et D sous forme de fichier temporaire
-
 def triReads(fichier_sam):
-    with open(fichier_sam, "r", encoding="utf-8") as sam_file, \
-         open("mapped_reads.sam", "w", encoding="utf-8") as mapped_file:
+    with open(fichier_sam, "r", encoding="utf-8") as sam_file, open("mapped_reads.sam", "w", encoding="utf-8") as mapped_file:
         for line in sam_file:
             if line.startswith("@") or not line.strip():
                 continue
-
             col_line = line.rstrip("\n").split("\t")
             flag = int(col_line[1])
-            if flag & 0x4 == 0:
+            if (flag & 0x4) == 0:
                 mapped_file.write(line)
 
 #### Count mapped, unmapped and partially mapped reads ####
 def analyzeMapping(fichier_sam):
-
     total_reads = 0    # Initialisation
     unmapped_count = 0
     partially_mapped_count = 0
     mapped_count = 0
-
     flag_count = {}
     mapping_stats = {
         "primary_alignments": 0,
@@ -193,40 +178,31 @@ def analyzeMapping(fichier_sam):
             if line.startswith("@") or not line.strip():    # Reads only
                 continue
             col_line = line.rstrip("\n").split("\t")
-
             flag = int(col_line[1])
-
             properties = decodeFlag(flag) # Appel fonction
             total_reads += 1
             flag_count[flag] = flag_count.get(flag, 0) + 1
-            is_primary = not flag & (0x100 | 0x800)
-            read_mapped = not flag & 0x4
-            mate_mapped = not flag & 0x8
-
-            if flag & 0x400:
+            is_primary = ((flag & (0x100 | 0x800)) == 0)
+            read_mapped = ((flag & 0x4) == 0)
+            mate_mapped = ((flag & 0x8) == 0)
+            if (flag & 0x400):
                 mapping_stats["duplicates"] += 1
-            if flag & 0x200:
+            if (flag & 0x200):
                 mapping_stats["qc_failed"] += 1
-
-            if properties["read_unmapped"] == 1:
+            if (properties["read_unmapped"] == 1):
                 unmapped_count += 1
-
-            elif (properties["read_paired"] == 1
-                  and properties["mate_unmapped"] == 1):
+            elif (properties["read_paired"] == 1 and properties["mate_unmapped"] == 1):
                 partially_mapped_count += 1
-
             else:
                 mapped_count += 1
             if read_mapped:
                 mapping_stats["total_mapped"] += 1
-
             if not is_primary:
-                if flag & 0x100:
+                if (flag & 0x100):
                     mapping_stats["secondary_alignments"] += 1
-                if flag & 0x800:
+                if (flag & 0x800):
                     mapping_stats["supplementary_alignments"] += 1
                 continue
-
             mapping_stats["primary_alignments"] += 1
             if read_mapped:
                 mapping_stats["primary_mapped"] += 1
@@ -236,32 +212,27 @@ def analyzeMapping(fichier_sam):
                     cigar_counts[operation] = cigar_counts.get(operation, 0) + length
             else:
                 mapping_stats["primary_unmapped"] += 1
-
             if flag & 0x2:
                 mapping_stats["properly_paired"] += 1
             if flag & 0x1 and read_mapped and mate_mapped and not flag & 0x2:
                 mapping_stats["discordant_reads"] += 1
             if flag & 0x1 and read_mapped and not mate_mapped:
                 mapping_stats["singletons"] += 1
-
             # Le premier mate représente la paire pour éviter de la compter deux fois.
             if (flag & 0x40 and col_line[2] != "*"
                     and col_line[6] != "*" and col_line[6] != "="):
                 mapping_stats["inter_chromosomal"] += 1
                 if int(col_line[4]) >= 5:
                     mapping_stats["inter_chromosomal_mapq5"] += 1
-
     return (total_reads, unmapped_count, partially_mapped_count,
             mapped_count, flag_count, mapping_stats, cigar_counts)
 
 ### Analyse the CIGAR = regular expression that summarise each read alignment ###
 def readCigar(cigar): 
-   
     ext = re.findall(r'\w',cigar) # split cigar 
     key=[] 
     value=[]    
     val=""
-
     for i in range(0,len(ext)): # For each numeric values or alpha numeric
         if (ext[i] == 'M' or ext[i] == 'I' or ext[i] == 'D' or ext[i] == 'S' or ext[i] == 'H' or ext[i] == "N" or ext[i] == 'P'or ext[i] == 'X'or ext[i] == '=') :
             key.append(ext[i])
@@ -269,7 +240,6 @@ def readCigar(cigar):
             val = ""
         else :
             val = "" + val + ext[i]  # Else concatenate in order of arrival
-    
     dico = {}
     n = 0
     for k in key:   # Dictionnary contruction in range size lists              
@@ -282,12 +252,10 @@ def readCigar(cigar):
     return dico
 
 ### Analyse the CIGAR = regular expression that summarise each read alignment ###
-def percentMutation(dico):
-        
+def percentMutation(dico): 
     totalValue = 0 # Total number of mutations
     for v in dico :
         totalValue += dico[v]
-
     mutList = ['M','I','D','S','H','N','P','X','=']
     res = ""
     for mut in mutList : # Calculated percent of mutation if mut present in the dictionnary, else, percent of mut = 0
@@ -301,10 +269,8 @@ def globalPercentCigar():
     """
       Global representation of cigar distribution.
     """
-    
     with open ("outpuTable_cigar.txt","r") as outpuTable, open("Final_Cigar_table.txt", "w") as FinalCigar:
         nbReads, M, I, D, S, H, N, P, X, Egal = [0 for n in range(10)]
-
         for line in outpuTable :
             mutValues = line.split(";")
             nbReads += 2
@@ -317,7 +283,6 @@ def globalPercentCigar():
             P += float(mutValues[8])+float(mutValues[18])
             X += float(mutValues[9])+float(mutValues[19])
             Egal += float(mutValues[10])+float(mutValues[20])
-
         FinalCigar.write("Global cigar mutation observed :"+"\n"
                         +"Alignlent Match : "+str(round(M/nbReads,2))+"\n"
                         +"Insertion : "+str(round(I/nbReads,2))+"\n"
@@ -337,19 +302,16 @@ def readInterval(fichier_sam, taille_intervalle=100000):
   """Compte les reads par chromosome et fenêtre régulière de taille fixe."""
   if not os.path.isfile(fichier_sam):
     sys.exit(f"Erreur : le fichier '{fichier_sam}' est introuvable.")
-
   compteur = {}
   with open(fichier_sam, "r", encoding="utf-8") as f:
     for ligne in f:
       match = MOTIF_POS.match(ligne)
       if not match:
         continue
-
       chromosome = match.group(1)
       pos = int(match.group(2))
       if pos == 0 or chromosome == "*":  # Ignore les reads non mappés
         continue
-
       debut = ((pos - 1) // taille_intervalle) * taille_intervalle + 1
       fin = debut + taille_intervalle - 1
       intervalle = (chromosome, debut, fin)
@@ -362,7 +324,6 @@ def readPositionSelection(fichier_sam, debut, fin):
   """Compte les reads dont la position (colonne 4) est comprise dans [debut, fin]."""
   if not os.path.isfile(fichier_sam):
     sys.exit(f"Erreur : le fichier '{fichier_sam}' est introuvable.")
-
   total = 0
   with open(fichier_sam, "r", encoding="utf-8") as f:
     for ligne in f:
@@ -371,7 +332,6 @@ def readPositionSelection(fichier_sam, debut, fin):
         pos = int(match.group(2))
         if pos != 0 and debut <= pos <= fin:
           total += 1
-
   return total
 
 
@@ -381,7 +341,6 @@ def qualitesSam(fichier_sam):
     for ligne in f:
       if ligne.startswith("@") or not ligne.strip():
         continue
-
       colonnes = ligne.rstrip("\n").split("\t")
       if len(colonnes) < 5:
         continue
@@ -399,7 +358,6 @@ def readQualite(fichier_sam, taille_intervalle=10):
       fin = debut + taille_intervalle - 1
       intervalle = (debut, fin)
     compteur[intervalle] = compteur.get(intervalle, 0) + 1
-
   return dict(sorted(compteur.items()))
 
 # mise en forme des resultats 
@@ -451,9 +409,7 @@ def hist(compteur, largeur_max=40):
 def Summary(fileName, total_reads, unmapped_count,
             partially_mapped_count, mapped_count, flag_count, qualite_counts,
             position_counts, mapping_stats=None, cigar_counts=None):
-
     mapping_stats = mapping_stats or {}
-
     def write_count(summary_file, label, count, denominator):
         percentage = round(count * 100 / denominator, 2) if denominator else 0.0
         summary_file.write(f"{label}: {count} ({percentage}%)\n")
@@ -552,7 +508,6 @@ def main(argv):
             index += 1
         else:
             sys.exit(f"Erreur : argument inattendu '{argument}'.")
-
     if aide:
         print("Utilisation : SamReader.py [-i/--input] <fichier_entree.sam> "
               "[-o/--output <fichier_rapport.txt>] [-m/--manual] [-h/--help]")
@@ -562,7 +517,6 @@ def main(argv):
                  "[-o/--output <fichier_rapport.txt>] [-m/--manual] [-h/--help]")
 
     checkFileExistence(fichier_sam)
-
     checkSamFileStructure(fichier_sam)
 
     fichiers_temporaires = []
@@ -587,7 +541,6 @@ def main(argv):
                 def affiche_compte(label, count, denominator):
                     percentage = round(count * 100 / denominator, 2) if denominator else 0.0
                     print(f"{label}: {count} ({percentage}%)")
-
                 affiche_compte("Alignements totaux", total_reads, total_reads)
                 affiche_compte("Reads mappées (total)",
                                mapping_stats["total_mapped"], total_reads)
