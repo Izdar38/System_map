@@ -492,7 +492,7 @@ def main(argv):
         elif argument in ("-m", "--manual"):
             manuel = True
             index += 1
-        elif re.fullmatch(r"-m[A-Za-z]+", argument):
+        elif re.fullmatch(r"-m[a-e]+", argument):
             manuel = True
             for lettre in argument[2:].lower():
                 if lettre not in choix_valides:
@@ -614,76 +614,24 @@ def main(argv):
                     print(f"{operation}: {percentage}%")
 
         if manuel:
+            
             print("Analyse du fichier SAM :", fichier_sam)
-            choix = input(
-                "\nMenu :\na) Compter les reads mappées et non mappées"
-                "\nb) Propriétés des drapeaux (FLAG)"
-                "\nc) Répartition des reads"
-                "\nd) Qualité des reads"
-                "\ne) Répartition du CIGAR"
-                "\nVotre choix (a, b, c, d ou e) : "
-            )
-            if choix == "a":
-                print("\n~~~~~ RÉSUMÉ DU MAPPING ~~~~~")
-                def affiche_compte(label, count, denominator):
-                    percentage = round(count * 100 / denominator, 2) if denominator else 0.0
-                    print(f"{label}: {count} ({percentage}%)")
-                affiche_compte("Alignements totaux", total_reads, total_reads)
-                affiche_compte("Reads mappées (total)",
-                               mapping_stats["total_mapped"], total_reads)
-                affiche_compte("Alignements primaires",
-                               mapping_stats["primary_alignments"], total_reads)
-                affiche_compte("Alignements secondaires",
-                               mapping_stats["secondary_alignments"], total_reads)
-                affiche_compte("Alignements supplémentaires",
-                               mapping_stats["supplementary_alignments"], total_reads)
-                affiche_compte("Reads mappées (primaires)", mapping_stats["primary_mapped"],
-                               mapping_stats["primary_alignments"])
-                affiche_compte("Reads non mappées (primaires)", mapping_stats["primary_unmapped"],
-                               mapping_stats["primary_alignments"])
-                for label, key in (
-                        ("Reads correctement appariées", "properly_paired"),
-                        ("Reads discordantes", "discordant_reads"),
-                        ("Reads avec mate non mappé", "singletons"),
-                        ("Paires interchromosomiques", "inter_chromosomal"),
-                        ("Paires interchromosomiques (MAPQ >= 5)", "inter_chromosomal_mapq5"),
-                        ):
-                    affiche_compte(label, mapping_stats[key],
-                                   mapping_stats["primary_alignments"])
-                for label, key in (("Doublons", "duplicates"),
-                                   ("Reads échouées au contrôle qualité", "qc_failed")):
-                    affiche_compte(label, mapping_stats[key], total_reads)
-            elif choix in ("b", "c", "d"):
-                fichiers_temporaires.append("mapped_reads.sam")
-                triReads("fichierTravaille.sam")
-                if choix == "b":
-                    with open("mapped_reads.sam", encoding="utf-8") as fichier_sam:
-                        mapped_flag_count = countFlags(fichier_sam)
-                    print("\n~~~~~ DÉCODAGE DES FLAGS ~~~~~")
-                    for flag, count in sorted(mapped_flag_count.items()):
-                        properties = decodeFlag(flag)
-                        print("\nDrapeau (FLAG) :", flag)
-                        print("Nombre de lectures :", count)
-                        print("Représentation binaire :", "".join(flagBinary(flag)))
-                        print("Propriétés :")
-                        for property_name, value in properties.items():
-                            if value == 1:
-                                print(" -", flag_descriptions[property_name])
-                elif choix == "c":
-                    hist(readInterval("mapped_reads.sam"))
-                else:
-                    hist(readQualite("mapped_reads.sam"))
-            elif choix == "e":
-                print("\n~~~~~ RÉPARTITION DU CIGAR ~~~~~")
-                operations = ("M", "I", "D", "S", "H", "N", "P", "=", "X")
-                total_cigar_length = sum(cigar_counts.values())
-                for operation in operations:
-                    percentage = (round(cigar_counts.get(operation, 0) * 100
-                                        / total_cigar_length, 2)
-                                  if total_cigar_length else 0.0)
-                    print(f"{operation}: {percentage}%")
-            else:
-                print("Choix invalide.")
+                saisie = input(
+                    "\nMenu :\na) Compter les reads mappées et non mappées"
+                    "\nb) Propriétés des drapeaux (FLAG)"
+                    "\nc) Répartition des reads"
+                    "\nd) Qualité des reads"
+                    "\ne) Répartition du CIGAR"
+                    "\nVotre choix (a, b, c, d ou e ; plusieurs possibles, ex : bc) : "
+                ).strip().lower()
+                choix_a_executer = []
+                for lettre in saisie:
+                    if lettre in choix_valides and lettre not in choix_a_executer:
+                        choix_a_executer.append(lettre)
+                if not choix_a_executer or any(l not in choix_valides for l in saisie):
+                    print("Choix invalide.")
+                    choix_a_executer = []
+                executer_choix(choix)
 
         if fichier_sortie is not None:
             if "mapped_reads.sam" not in fichiers_temporaires:
