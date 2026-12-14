@@ -73,10 +73,7 @@ def checkSamFileStructure(fichier_sam):
             if len(cols) < 11:
                 sys.exit(f"Erreur : le fichier '{fichier_sam}' n'a pas une structure SAM valide (moins de 11 colonnes).")
 
-def checkSamFileExtension(fichier_sam):
-    """Vérifie si le fichier a l'extension .sam."""
-    if not fichier_sam.endswith(".sam"):
-        sys.exit(f"Erreur : le fichier '{fichier_sam}' n'a pas l'extension .sam.")
+
 
 ## 2/ Read, 
 
@@ -569,7 +566,7 @@ def main(argv):
                  "[-o/--output <fichier_rapport.txt>] [-m/--manual] [-h/--help]")
 
     checkFileExistence(fichier_sam)
-    checkSamFileExtension(fichier_sam)
+
     checkSamFileStructure(fichier_sam)
 
     fichiers_temporaires = []
