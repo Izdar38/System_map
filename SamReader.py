@@ -79,11 +79,6 @@ def extractionSam(fichierE, fichierS):
 
 ## 4/ Analyse 
 
-### QR_Fonction pour compter le nombre de reads par fenetre de taille fixe
-def toStringOutput(line):
-    fields = line.rstrip("\n").split("\t")
-    return f">{fields[0]}\n{fields[9]}\n"
-
 #### Convert the flag into binary ####
 def flagBinary(flag) :
     flagB = bin(int(flag))
