@@ -96,9 +96,9 @@ def analyzeMapping(sam_file, window_size=100000, mapq_size=10): # only one read
     position_counts = {}            # option c
     quality_counts = {}             # option d
     mapping_stats = {
-        "primary_alignments": 0,
-        "secondary_alignments": 0,
-        "supplementary_alignments": 0,
+        "primary_reads": 0,
+        "secondary_reads": 0,
+        "supplementary_reads": 0,
         "total_mapped": 0,
         "primary_mapped": 0,
         "primary_unmapped": 0,
@@ -155,16 +155,16 @@ def analyzeMapping(sam_file, window_size=100000, mapq_size=10): # only one read
                     key_position = (chromosome, start_p, start_p + window_size - 1)
                     position_counts[key_position] = position_counts.get(key_position, 0) + 1
 
-            # secondary/supplementary alignments
+            # secondary/supplementary reads
             if not is_primary:
                 if flag & 0x100:
-                    mapping_stats["secondary_alignments"] += 1
+                    mapping_stats["secondary_reads"] += 1
                 if flag & 0x800:
-                    mapping_stats["supplementary_alignments"] += 1
+                    mapping_stats["supplementary_reads"] += 1
                 continue
 
-            # primary alignments only
-            mapping_stats["primary_alignments"] += 1
+            # primary reads only
+            mapping_stats["primary_reads"] += 1
             if read_mapped:
                 mapping_stats["primary_mapped"] += 1
                 for length, operation in re.findall(r"(\d+)([MIDSHNP=X])", col_line[5]):
@@ -326,16 +326,16 @@ def Summary(fileName, total_reads, flag_count, quality_counts,
 
     with open(fileName, "w") as summary_file:
         summary_file.write("~~~~~ MAPPING SUMMARY ~~~~~\n")
-        write_count(summary_file, "Total alignments", total_reads, total_reads)
-        write_count(summary_file, "Primary alignments",
-                    mapping_stats.get("primary_alignments", 0), total_reads)
-        write_count(summary_file, "Secondary alignments",
-                    mapping_stats.get("secondary_alignments", 0), total_reads)
-        write_count(summary_file, "Supplementary alignments",
-                    mapping_stats.get("supplementary_alignments", 0), total_reads)
+        write_count(summary_file, "Total reads", total_reads, total_reads)
+        write_count(summary_file, "Primary reads",
+                    mapping_stats.get("primary_reads", 0), total_reads)
+        write_count(summary_file, "Secondary reads",
+                    mapping_stats.get("secondary_reads", 0), total_reads)
+        write_count(summary_file, "Supplementary reads",
+                    mapping_stats.get("supplementary_reads", 0), total_reads)
         write_count(summary_file, "Mapped reads (total)",
                     mapping_stats.get("total_mapped", 0), total_reads)
-        primary_count = mapping_stats.get("primary_alignments", 0)
+        primary_count = mapping_stats.get("primary_reads", 0)
         write_count(summary_file, "Mapped reads (primary)",
                     mapping_stats.get("primary_mapped", 0), primary_count)
         write_count(summary_file, "Unmapped reads (primary)",
@@ -391,12 +391,12 @@ def main(argv):
     direct_options = []
     sam_file = None
     output_file = None
-    help = False
+    show_help = False
     index = 0
     while index < len(argv):
         argument = argv[index]
         if argument in ("-h", "--help"):
-            help = True
+            show_help = True
             index += 1
         elif argument in ("-m", "--manual"):
             manual = True
@@ -404,7 +404,7 @@ def main(argv):
         elif re.fullmatch(r"-m[a-e]+", argument):
             manual = True
             for letter in argument[2:].lower():
-                if letter not in choix_valides:
+                if letter not in valid_options:
                     sys.exit(f"Error: Unknown option'{letter}' in "
                              f"'{argument}' (possible options: "
                              f"{', '.join(valid_options)}).")
@@ -429,7 +429,7 @@ def main(argv):
             index += 1
         else:
             sys.exit(f"Error : unexpected argument '{argument}'.")
-    if help:
+    if show_help:
         print("Use : SamReader.py [-i/--input] <input_file.sam> "
               "[-o/--output <output_file.txt>] [-m/--manual | -m<a-e>...] [-h/--help]")
         return
@@ -469,7 +469,7 @@ def main(argv):
                 choice_exec = []
 
         for choice in choice_exec:
-            execute_choice(choice)
+            execute_choice(choice, results)
 
     if output_file is not None:
         Summary(outpu_files, total_reads, results["flag_count"],
