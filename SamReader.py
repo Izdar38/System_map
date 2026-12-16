@@ -205,7 +205,7 @@ def hist(counter, max_width=40):
         return
     total = sum(counter.values())                   # total nb of reads
     max_value = max(counter.values())                 # most filled windows as a baseline
-    max_value = min(counter.values())
+    min_value = min(counter.values())
     par_chromosome = len(next(iter(counter))) == 3  # key(chr, start, end)
     # Dynamic dimensions
     w_pos = len(str(max(interval[-1] for interval in counter)))
@@ -472,7 +472,7 @@ def main(argv):
             execute_choice(choice, results)
 
     if output_file is not None:
-        Summary(outpu_files, total_reads, results["flag_count"],
+        Summary(output_file, total_reads, results["flag_count"],
                 results["quality_counts"], results["position_counts"],
                 mapping_stats, cigar_counts)
 
