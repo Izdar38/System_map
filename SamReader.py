@@ -2,8 +2,8 @@
 #-*- coding : utf-8 -*-
 __authors__ = ("Guillaume GOMEZ", "Quentin RADZIEJEWSKI")
 __contact__ = ("guillaume.gomez@umontpellier.fr","quentin.radziejewski@umontpellier.fr")
-__version__ = "0.0.1"
-__date__ = "08/12/2026"
+__version__ = "1.0.0"
+__date__ = "17/12/2026"
 __licence__ ="""This program is free software: you can redistribute it and/or modify 
         it under the terms of the GNU General Public License as published by
         the Free Software Foundation, either version 3 of the License, or
@@ -15,15 +15,45 @@ __licence__ ="""This program is free software: you can redistribute it and/or mo
         You should have received a copy of the GNU General Public License
         along with this program. If not, see <https://www.gnu.org/licenses/>."""
 
-    ### OPTION LIST:
-        ##-h or --help : help information
-        ##-i or --input: input file (.sam)
-        ##-o or --output: output name files (.txt)
+HELP_TEXT = """\
+SamReader.py - analyze a SAM alignment file
 
-    #Synopsis:
-        ##SamReader.py -h or --help # launch the help.
-        ##SamReader.py -i or --input <file> # Launch SamReader to analyze a samtools file (.sam) and print the result in the terminal
-        ##SamReader.py -i or --input <file> -o or --output <name> # Launch SamReader to analyze a samtools file (.sam) and print the result in the file called <name>
+USAGE
+  python3 SamReader.py [-i/--input] <input_file.sam> [options]
+  python3 SamReader.py <input_file.sam> [options]
+
+OPTIONS
+  -h, --help
+      Display this help message.
+  -i, --input <file.sam>
+      Input SAM file. The file can also be given as the first argument.
+  -o, --output <file.txt>
+      Write the report to a text file. Without --manual, all analyses are
+      included; with --manual, the selected analyses are written.
+  --position-interval <bp>
+      Set the position histogram window in base pairs (default: 100000).
+      Must be a positive integer.
+  --mapq-interval <score>
+      Set the MAPQ histogram window (default: 10). MAPQ 0 keeps its own bin.
+      Must be a positive integer.
+  -m, --manual
+      Open the interactive menu. Choose one or more options (a-e); enter q
+      to quit.
+  -m<options>
+      Run menu options directly without prompting, e.g. -mce.
+
+MENU OPTIONS
+  a  Mapping summary
+  b  FLAG properties
+  c  Read position distribution
+  d  MAPQ distribution
+  e  CIGAR distribution by bases and reads
+
+EXAMPLES
+  python3 SamReader.py -i reads.sam
+  python3 SamReader.py reads.sam -o report.txt
+  python3 SamReader.py -i reads.sam --position-interval 50000 --mapq-interval 5 -mcd
+"""
   
 ############### IMPORT MODULES ###############
 import os, sys, re
@@ -471,10 +501,7 @@ def main(argv):
         else:
             sys.exit(f"Error : unexpected argument '{argument}'.")
     if show_help:
-        print("Use : SamReader.py [-i/--input] <input_file.sam> "
-              "[-o/--output <output_file.txt>] "
-              "[--position-interval <pb>] [--mapq-interval <score>] "
-              "[-m/--manual | -m<a-e>...] [-h/--help]")
+        print(HELP_TEXT)
         return
     if sam_file is None:
         sys.exit("Use : SamReader.py [-i/--input] <input_file.sam> "
