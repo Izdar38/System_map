@@ -28,6 +28,8 @@ __licence__ ="""This program is free software: you can redistribute it and/or mo
 ############### IMPORT MODULES ###############
 import os, sys, re
 
+CIGAR_OPERATIONS = ("M", "I", "D", "S", "H", "N", "P", "=", "X")
+
 ############### FLAG DESCRIPTIONS ###############
 
 flag_descriptions = {   # dictionary for different flags
@@ -92,7 +94,8 @@ def analyzeMapping(sam_file, interval_size=100000, mapq_size=10): # only one rea
     total_reads = 0                 
     flag_count = {}                 
     flag_count_mapped = {}          # option b
-    cigar_counts = {}               
+    cigar_base_counts = {}          # option e (base)
+    cigar_read_counts = {}          # option e (read)
     position_counts = {}            # option c
     quality_counts = {}             # option d
     mapping_stats = {
@@ -167,8 +170,14 @@ def analyzeMapping(sam_file, interval_size=100000, mapq_size=10): # only one rea
             mapping_stats["primary_reads"] += 1
             if read_mapped:
                 mapping_stats["primary_mapped"] += 1
+                read_operations = set()
                 for length, operation in re.findall(r"(\d+)([MIDSHNP=X])", col_line[5]):
-                    cigar_counts[operation] = cigar_counts.get(operation, 0) + int(length)
+                    cigar_base_counts[operation] = cigar_base_counts.get(operation, 0) + int(length)
+                    read_operations.add(operation)
+                for operation in read_operations:
+                    cigar_read_counts[operation] = (
+                        cigar_read_counts.get(operation, 0) + 1
+                    )
             else:
                 mapping_stats["primary_unmapped"] += 1
 
@@ -190,7 +199,8 @@ def analyzeMapping(sam_file, interval_size=100000, mapq_size=10): # only one rea
         "flag_count": flag_count,
         "flag_count_mapped": flag_count_mapped,
         "mapping_stats": mapping_stats,
-        "cigar_counts": cigar_counts,
+        "cigar_base_counts": cigar_base_counts,
+        "cigar_read_counts": cigar_read_counts,
         "position_counts": dict(sorted(position_counts.items())),
         "quality_counts": dict(sorted(quality_counts.items())),
     }
@@ -198,14 +208,58 @@ def analyzeMapping(sam_file, interval_size=100000, mapq_size=10): # only one rea
 ##### 4/ Display #####
 
 # Display table + histogramme from dictionary
-def hist(counter, max_width=40):
-    """Formatting : Table of reads positioning"""
+def hist(counter, max_width=40, sortie=None, denominator=None,
+         category_label=None, value_label="Reads"):
+    """Display a histogram for interval-based or categorical counts."""
+    if sortie is None:
+        sortie = sys.stdout
     if not counter:
-        print("No mapped read found.")
+        message = "No data to display." if category_label else "No mapped read found."
+        print(message, file=sortie)
         return
-    total = sum(counter.values())                   # total nb of reads
-    max_value = max(counter.values())                 # most filled interval as a baseline
+
+    total = sum(counter.values())
+    denominator = total if denominator is None else denominator
+    if denominator == 0:
+        message = "No data to display." if category_label else "No mapped read found."
+        print(message, file=sortie)
+        return
+
+    max_value = max(counter.values())
     min_value = min(counter.values())
+
+    if category_label:
+        width_label = max(
+            len(category_label),
+            max(len(str(category)) for category in counter),
+        )
+        width_count = len(str(max_value))
+        header = (
+            f"{category_label:^{width_label}} | "
+            f"{value_label:^{width_count + 9}} | Distribution"
+        )
+        separator = "-" * (len(header) + max_width - 12)
+        print(separator, file=sortie)
+        print(header, file=sortie)
+        print(separator, file=sortie)
+        for category, count in counter.items():
+            percentage = calculate_percentage(count, denominator)
+            bar_length = int(count / max_value * max_width) if max_value else 0
+            bar = "X" * bar_length
+            print(
+                f"{str(category):>{width_label}} | "
+                f"{count:>{width_count}} ({percentage:>5.2f}%) | {bar}",
+                file=sortie,
+            )
+        print(separator, file=sortie)
+        print(
+            f"Total : {denominator} {value_label.lower()} | "
+            f"Occurrences : {total} | Categories : {len(counter)} | "
+            f"Min : {min_value} | Max : {max_value}",
+            file=sortie,
+        )
+        return
+
     par_chromosome = len(next(iter(counter))) == 3  # key(chr, start, end)
     # Dynamic dimensions
     w_pos = len(str(max(interval[-1] for interval in counter)))
@@ -217,9 +271,9 @@ def hist(counter, max_width=40):
         " Distribution"
     )
     separator = "-" * (len(header) + max_width - 12) # adapted to width
-    print(separator)
-    print(header)
-    print(separator)
+    print(separator, file=sortie)
+    print(header, file=sortie)
+    print(separator, file=sortie)
     for interval, nb in counter.items():
         if par_chromosome:
             chromosome, start, end = interval
@@ -227,18 +281,20 @@ def hist(counter, max_width=40):
         else:
             start, end = interval
             prefix = ""
-        pct = (nb / total) * 100                        # start from that interval in total
-        bar_length = int((nb / max_value) * max_width)  # bar dimensions scale with max
+        pct = (nb / denominator) * 100
+        bar_length = int((nb / max_value) * max_width) if max_value else 0
         bar = "X" * bar_length
         print(
             f"{prefix}[{start:>{w_pos}} - {end:>{w_pos}}] | "
             f"{nb:>{w_nb}} ({pct:>5.2f}%) |"
-            f" {bar}"
+            f" {bar}",
+            file=sortie,
         )
-    print(separator)
+    print(separator, file=sortie)
     print(
-        f"Total : {total} reads | Fenetre : {len(counter)} | "
-        f"Min : {min_value} | Max : {max_value}"
+        f"Total : {total} reads | Intervals : {len(counter)} | "
+        f"Min : {min_value} | Max : {max_value}",
+        file=sortie,
     )
 
 #### Summarise the results ####
@@ -246,139 +302,112 @@ def hist(counter, max_width=40):
 def calculate_percentage(count, denominator):
     return round(count * 100 / denominator, 2) if denominator else 0.0
 
-def display_count(label, count, denominator):
-    percentage = round(count * 100 / denominator, 2) if denominator else 0.0
-    print(f"{label}: {count} ({percentage}%)")
+def display_count(label, count, denominator, sortie=None):
+    if sortie is None:
+        sortie = sys.stdout
+    percentage = calculate_percentage(count, denominator)
+    print(f"{label}: {count} ({percentage}%)", file=sortie)
 
-def execute_choice(choice, results):
+def execute_choice(choice, results, sortie=None):
+    if sortie is None:
+        sortie = sys.stdout
     total_reads = results["total_reads"]
     mapping_stats = results["mapping_stats"]
-    cigar_counts = results["cigar_counts"]
+    cigar_base_counts = results["cigar_base_counts"]
+    cigar_read_counts = results["cigar_read_counts"]
 
     if choice == "a":
-        print("\n~~~~~ MAPPING SUMMARY ~~~~~")
-
-        display_count("Total reads", total_reads, total_reads)
+        print("\n~~~~~ MAPPING SUMMARY ~~~~~", file=sortie)
+        display_count("Total reads", total_reads, total_reads, sortie)
         display_count("Mapped reads (total)",
-                        mapping_stats["total_mapped"], total_reads)
+                      mapping_stats["total_mapped"], total_reads, sortie)
         display_count("Primary reads",
-                        mapping_stats["primary_reads"], total_reads)
+                      mapping_stats["primary_reads"], total_reads, sortie)
         display_count("Secondary reads",
-                        mapping_stats["secondary_reads"], total_reads)
+                      mapping_stats["secondary_reads"], total_reads, sortie)
         display_count("Supplementary reads",
-                        mapping_stats["supplementary_reads"], total_reads)
+                      mapping_stats["supplementary_reads"], total_reads, sortie)
         display_count("Mapped reads (primary)", mapping_stats["primary_mapped"],
-                        mapping_stats["primary_reads"])
+                      mapping_stats["primary_reads"], sortie)
         display_count("Unmapped reads (primary)", mapping_stats["primary_unmapped"],
-                        mapping_stats["primary_reads"])
+                      mapping_stats["primary_reads"], sortie)
         for label, key in (
                 ("Reads properly paired", "properly_paired"),
                 ("Discordant reads", "discordant_reads"),
                 ("Unmapped mate", "singletons"),
                 ("Interchromosomal pairs", "inter_chromosomal"),
                 ("Interchromosomal pairs (MAPQ >= 5)", "inter_chromosomal_mapq5"),
-                ):
+        ):
             display_count(label, mapping_stats[key],
-                            mapping_stats["primary_reads"])
+                          mapping_stats["primary_reads"], sortie)
         for label, key in (("Duplicates", "duplicates"),
-                            ("Failed QC reads", "qc_failed")):
-            display_count(label, mapping_stats[key], total_reads)
+                           ("Failed QC reads", "qc_failed")):
+            display_count(label, mapping_stats[key], total_reads, sortie)
 
     elif choice == "b":
-        print("\n~~~~~ DECODING FLAGS ~~~~~")
+        print("\n~~~~~ DECODING FLAGS ~~~~~", file=sortie)
         for flag, count in sorted(results["flag_count_mapped"].items()):
             properties = decodeFlag(flag)
-            print("\nFLAG:", flag)
-            print("Number of reads:", count)
-            print("Binary:", "".join(flagBinary(flag)))
-            print("Properties:")
+            print("\nFLAG:", flag, file=sortie)
+            print("Number of reads:", count, file=sortie)
+            print("Binary:", "".join(flagBinary(flag)), file=sortie)
+            print("Properties:", file=sortie)
             for property_name, value in properties.items():
                 if value == 1:
-                    key_properties, explanation = flag_descriptions[property_name].split(":", 1)
-                    print(f" - \033[1m{key_properties}\033[0m:{explanation}")
+                    key_properties, explanation = flag_descriptions[
+                        property_name
+                    ].split(":", 1)
+                    print(
+                        f" - \033[1m{key_properties}\033[0m:{explanation}",
+                        file=sortie,
+                    )
 
     elif choice == "c":
-        print("\n~~~~~ READS DISTRIBUTION ~~~~~")
-        hist(results["position_counts"])
+        print("\n~~~~~ READS DISTRIBUTION ~~~~~", file=sortie)
+        hist(results["position_counts"], sortie=sortie)
 
     elif choice == "d":
-        print("\n~~~~~ READS QUALITY ~~~~~")
-        hist(results["quality_counts"])
+        print("\n~~~~~ READS QUALITY ~~~~~", file=sortie)
+        hist(results["quality_counts"], sortie=sortie)
 
     elif choice == "e":
-        print("\n~~~~~ CIGAR DISTRIBUTION ~~~~~")
-        operations = ("M", "I", "D", "S", "H", "N", "P", "=", "X")
-        total_cigar_length = sum(cigar_counts.values())
-        for operation in operations:
-            display_count(operation, cigar_counts.get(operation, 0), total_cigar_length)
+        base_counts = {
+            operation: cigar_base_counts.get(operation, 0)
+            for operation in CIGAR_OPERATIONS
+        }
+        read_counts = {
+            operation: cigar_read_counts.get(operation, 0)
+            for operation in CIGAR_OPERATIONS
+        }
+        total_cigar_length = sum(base_counts.values())
+        print("\n~~~~~ CIGAR DISTRIBUTION BY BASES ~~~~~", file=sortie)
+        hist(
+            base_counts,
+            sortie=sortie,
+            denominator=total_cigar_length,
+            category_label="Operation",
+            value_label="Bases",
+        )
+        print("\n~~~~~ CIGAR DISTRIBUTION BY READS ~~~~~", file=sortie)
+        print(
+            "Each read is counted once for each operation it contains; "
+            "percentages can total more than 100%.",
+            file=sortie,
+        )
+        hist(
+            read_counts,
+            sortie=sortie,
+            denominator=mapping_stats["primary_mapped"],
+            category_label="Operation",
+            value_label="Reads",
+        )
 
-# Fonction write line label + count + percent
-def write_count(summary_file, label, count, denominator):
-    percentage = calculate_percentage(count, denominator)
-    summary_file.write(f"{label}: {count} ({percentage}%)\n")
+def write_report(file_name, sam_file, results, choices):
+    with open(file_name, "w", encoding="utf-8") as report:
+        print("Analysing SAM file:", sam_file, file=report)
+        for choice in choices:
+            execute_choice(choice, results, report)
 
-# Fonction write summary in an output file
-def Summary(fileName, total_reads, flag_count, quality_counts,
-            position_counts, mapping_stats=None, cigar_counts=None):
-    mapping_stats = mapping_stats or {}
-
-    with open(fileName, "w") as summary_file:
-        summary_file.write("~~~~~ MAPPING SUMMARY ~~~~~\n")
-        write_count(summary_file, "Total reads", total_reads, total_reads)
-        write_count(summary_file, "Primary reads",
-                    mapping_stats.get("primary_reads", 0), total_reads)
-        write_count(summary_file, "Secondary reads",
-                    mapping_stats.get("secondary_reads", 0), total_reads)
-        write_count(summary_file, "Supplementary reads",
-                    mapping_stats.get("supplementary_reads", 0), total_reads)
-        write_count(summary_file, "Mapped reads (total)",
-                    mapping_stats.get("total_mapped", 0), total_reads)
-        primary_count = mapping_stats.get("primary_reads", 0)
-        write_count(summary_file, "Mapped reads (primary)",
-                    mapping_stats.get("primary_mapped", 0), primary_count)
-        write_count(summary_file, "Unmapped reads (primary)",
-                    mapping_stats.get("primary_unmapped", 0), primary_count)
-        for label, key in (
-                ("Properly paired reads", "properly_paired"),
-                ("Discordant reads", "discordant_reads"),
-                ("Singletons", "singletons"),
-                ("Inter-chromosomal pairs", "inter_chromosomal"),
-                ("Inter-chromosomal pairs (MAPQ >= 5)", "inter_chromosomal_mapq5")):
-            write_count(summary_file, label, mapping_stats.get(key, 0), primary_count)
-        for label, key in (("Duplicates", "duplicates"), ("QC-failed reads", "qc_failed")):
-            write_count(summary_file, label, mapping_stats.get(key, 0), total_reads)
-
-        summary_file.write("\n~~~~~ READS PER FLAG ~~~~~\n\n")
-        for flag, count in sorted(flag_count.items()):
-            percentage = round(count * 100 / total_reads, 2) if total_reads else 0.0
-            summary_file.write(f"FLAG {flag}: {count} ({percentage}%) reads\n")
-
-        summary_file.write("\n~~~~~ MAPPING QUALITY DISTRIBUTION ~~~~~\n\n")
-        qualite_total = sum(quality_counts.values())
-        for (debut, fin), count in sorted(quality_counts.items()):
-            percentage = round(count * 100 / qualite_total, 2) if qualite_total else 0.0
-            summary_file.write(f"{debut}-{fin}: {count} ({percentage}%) reads\n")
-
-        summary_file.write("\n~~~~~ POSITION DISTRIBUTION ~~~~~\n\n")
-        position_total = sum(position_counts.values())
-        for intervalle, count in sorted(position_counts.items()):
-            if len(intervalle) == 3:
-                chromosome, debut, fin = intervalle
-                label = f"{chromosome}: {debut}-{fin}"
-            else:
-                debut, fin = intervalle
-                label = f"{debut}-{fin}"
-            percentage = round(count * 100 / position_total, 2) if position_total else 0.0
-            summary_file.write(f"{label}: {count} ({percentage}%) reads\n")
-
-        summary_file.write("\n~~~~~ CIGAR DISTRIBUTION ~~~~~\n")
-        operations = ("M", "I", "D", "S", "H", "N", "P", "=", "X")
-        cigar_counts = cigar_counts or {}
-        total_cigar_length = sum(cigar_counts.values())
-        for operation in operations:
-            write_count(summary_file, operation,
-                        cigar_counts.get(operation, 0), total_cigar_length)
-            
 #### Main function ####
 valid_options = "abcde"
 
@@ -437,40 +466,38 @@ def main(argv):
 
     # Read file : counting
     results = analyzeMapping(sam_file)
-    total_reads = results["total_reads"]
-    mapping_stats = results["mapping_stats"]
-    cigar_counts = results["cigar_counts"]
 
-    # Execute one option
-
+    selected_options = []
     if manual:
         print("Analysing SAM file:", sam_file)
         if direct_options:
-            choice_exec = direct_options      # direct mode
+            selected_options.extend(direct_options)
+            for choice in direct_options:
+                execute_choice(choice, results)
         else:
-            user_input = input(
-                "\nMenu:\na) Counting mapped and unmapped reads"
-                "\nb) FLAG properties"
-                "\nc) Reads distribution"
-                "\nd) Reads quality"
-                "\ne) CIGAR distribution"
-                "\nEnter option choice (a, b, c, d or e ; combination possible, ex: bc) : "
-            ).strip().lower()
-            choice_exec = []
-            for letter in user_input:
-                if letter in valid_options and letter not in choice_exec:
-                    choice_exec.append(letter)
-            if not choice_exec or any(l not in valid_options for l in user_input):
-                print("Choix invalide.")
-                choice_exec = []
-
-        for choice in choice_exec:
-            execute_choice(choice, results)
+            while True:
+                user_input = input(
+                    "\nMenu:\na) Counting mapped and unmapped reads"
+                    "\nb) FLAG properties"
+                    "\nc) Reads distribution"
+                    "\nd) Reads quality"
+                    "\ne) CIGAR distribution"
+                    "\nEnter option choice (a-e, or q to quit; "
+                    "multiple choices are allowed, e.g. bc): "
+                ).strip().lower()
+                if user_input == "q":
+                    break
+                if (not user_input
+                        or any(letter not in valid_options for letter in user_input)):
+                    print("Invalid choice. Enter a-e or q.")
+                    continue
+                for choice in dict.fromkeys(user_input):
+                    selected_options.append(choice)
+                    execute_choice(choice, results)
 
     if output_file is not None:
-        Summary(output_file, total_reads, results["flag_count"],
-                results["quality_counts"], results["position_counts"],
-                mapping_stats, cigar_counts)
+        report_choices = selected_options if manual else list(valid_options)
+        write_report(output_file, sam_file, results, report_choices)
 
 ############### LAUNCH THE SCRIPT ###############
 if __name__ == "__main__":

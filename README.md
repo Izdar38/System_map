@@ -10,8 +10,8 @@
 - Comptabilise les valeurs de drapeaux SAM (FLAG) et leurs occurrences.
 - Affiche la répartition des positions des reads mappés.
 - Affiche la répartition des scores de qualité MAPQ.
-- Affiche la répartition des opérations CIGAR (`M`, `I`, `D`, `S`, `H`, `N`, `P`, `=`, `X`).
-- Peut exporter toutes les statistiques dans un rapport texte.
+- Affiche la répartition des opérations CIGAR (`M`, `I`, `D`, `S`, `H`, `N`, `P`, `=`, `X`) sous forme d'histogrammes, en pourcentage des bases CIGAR et des reads primaires mappés qui portent chaque opération.
+- Peut exporter les mêmes affichages que le menu dans un rapport texte. Avec `-o` seul, toutes les analyses sont incluses; avec `-m`, seules les options choisies sont exportées.
 - Propose un menu interactif pour consulter les principaux résultats.
 
 ## Prérequis
@@ -44,7 +44,7 @@ Le chemin du fichier SAM peut être indiqué directement ou avec `-i`/`--input`.
 | :--- | :--- | :--- |
 | `--input <fichier.sam>` | `-i <fichier.sam>` | Fichier SAM à analyser (peut aussi être fourni directement comme premier argument) |
 | `--output <fichier.txt>` | `-o <fichier.txt>` | Génère un rapport texte au chemin indiqué |
-| `--manual` | `-m` | Ouvre le menu interactif |
+| `--manual` | `-m` | Ouvre le menu interactif, qui reste actif jusqu'à ce que `q` soit saisi |
 | `--help` | `-h` | Affiche la syntaxe du script |
 
 ### Exemples
