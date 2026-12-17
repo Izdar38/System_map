@@ -387,8 +387,10 @@ def execute_choice(choice, results, sortie=None):
                     key_properties, explanation = flag_descriptions[
                         property_name
                     ].split(":", 1)
+                    if getattr(sortie, "isatty", lambda: False)():
+                        key_properties = f"\033[1m{key_properties}\033[0m"
                     print(
-                        f" - \033[1m{key_properties}\033[0m:{explanation}",
+                        f" - {key_properties}:{explanation}",
                         file=sortie,
                     )
 
