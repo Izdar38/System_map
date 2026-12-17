@@ -88,7 +88,7 @@ def decodeFlag(flag):
 
 ##### 3/ Analyse #####
 
-def analyzeMapping(sam_file, window_size=100000, mapq_size=10): # only one read
+def analyzeMapping(sam_file, interval_size=100000, mapq_size=10): # only one read
     total_reads = 0                 
     flag_count = {}                 
     flag_count_mapped = {}          # option b
@@ -147,12 +147,12 @@ def analyzeMapping(sam_file, window_size=100000, mapq_size=10): # only one read
                     key_quality = (start_q, start_q + mapq_size - 1)
                 quality_counts[key_quality] = quality_counts.get(key_quality, 0) + 1
 
-                # Distribution of positions per window
+                # Distribution of positions per interval
                 chromosome = col_line[2]
                 pos = int(col_line[3])
                 if pos != 0 and chromosome != "*":
-                    start_p = ((pos - 1) // window_size) * window_size + 1
-                    key_position = (chromosome, start_p, start_p + window_size - 1)
+                    start_p = ((pos - 1) // interval_size) * interval_size + 1
+                    key_position = (chromosome, start_p, start_p + interval_size - 1)
                     position_counts[key_position] = position_counts.get(key_position, 0) + 1
 
             # secondary/supplementary reads
@@ -204,7 +204,7 @@ def hist(counter, max_width=40):
         print("No mapped read found.")
         return
     total = sum(counter.values())                   # total nb of reads
-    max_value = max(counter.values())                 # most filled windows as a baseline
+    max_value = max(counter.values())                 # most filled interval as a baseline
     min_value = min(counter.values())
     par_chromosome = len(next(iter(counter))) == 3  # key(chr, start, end)
     # Dynamic dimensions
@@ -227,7 +227,7 @@ def hist(counter, max_width=40):
         else:
             start, end = interval
             prefix = ""
-        pct = (nb / total) * 100                        # start from that window in total
+        pct = (nb / total) * 100                        # start from that interval in total
         bar_length = int((nb / max_value) * max_width)  # bar dimensions scale with max
         bar = "X" * bar_length
         print(
@@ -310,10 +310,7 @@ def execute_choice(choice, results):
         operations = ("M", "I", "D", "S", "H", "N", "P", "=", "X")
         total_cigar_length = sum(cigar_counts.values())
         for operation in operations:
-            percentage = (round(cigar_counts.get(operation, 0) * 100
-                                / total_cigar_length, 2)
-                            if total_cigar_length else 0.0)
-            print(f"{operation}: {percentage}%")
+            display_count(operation, cigar_counts.get(operation, 0), total_cigar_length)
 
 # Fonction write line label + count + percent
 def write_count(summary_file, label, count, denominator):
@@ -379,10 +376,8 @@ def Summary(fileName, total_reads, flag_count, quality_counts,
         cigar_counts = cigar_counts or {}
         total_cigar_length = sum(cigar_counts.values())
         for operation in operations:
-            percentage = (round(cigar_counts.get(operation, 0) * 100
-                                / total_cigar_length, 2)
-                          if total_cigar_length else 0.0)
-            summary_file.write(f"{operation}: {percentage}%\n")
+            write_count(summary_file, operation,
+                        cigar_counts.get(operation, 0), total_cigar_length)
             
 #### Main function ####
 valid_options = "abcde"
