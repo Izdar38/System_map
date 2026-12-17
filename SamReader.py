@@ -28,9 +28,9 @@ __licence__ ="""This program is free software: you can redistribute it and/or mo
 ############### IMPORT MODULES ###############
 import os, sys, re
 
-CIGAR_OPERATIONS = ("M", "I", "D", "S", "H", "N", "P", "=", "X")
+############### FLAG/CIGAR DESCRIPTIONS ###############
 
-############### FLAG DESCRIPTIONS ###############
+CIGAR_OPERATIONS = ("M", "I", "D", "S", "H", "N", "P", "=", "X")
 
 flag_descriptions = {   # dictionary for different flags
     "read_paired": "Read paired: read came from template with multiple segments (typically paired)",
@@ -116,7 +116,7 @@ def analyzeMapping(sam_file, interval_size=100000, mapq_size=10): # only one rea
 
     with open(sam_file, "r", encoding="utf-8") as f:
         for num_line, line in enumerate(f, 1):       # num_line for error messages
-            if line.startswith("@") or not line.strip():    # ignore headers and empty lines
+            if line.startswith("@") or not line.strip():
                 continue
             col_line = line.rstrip("\n").split("\t")
 
@@ -416,6 +416,8 @@ def main(argv):
     direct_options = []
     sam_file = None
     output_file = None
+    position_interval = 100000
+    mapq_interval = 10
     show_help = False
     index = 0
     while index < len(argv):
@@ -436,6 +438,20 @@ def main(argv):
                 if letter not in direct_options:   # avoid duplicates (-maa)
                     direct_options.append(letter)
             index += 1
+        elif argument in ("--position-interval", "--mapq-interval"):
+            if index + 1 >= len(argv):
+                sys.exit(f"Error: required value after '{argument}'.")
+            try:
+                interval = int(argv[index + 1])
+            except ValueError:
+                sys.exit(f"Error: '{argument}' must be a positive integer.")
+            if interval <= 0:
+                sys.exit(f"Error: '{argument}' must be a positive integer.")
+            if argument == "--position-interval":
+                position_interval = interval
+            else:
+                mapq_interval = interval
+            index += 2
         elif argument in ("-i", "--input", "-o", "--output"):
             if index + 1 >= len(argv):
                 sys.exit(f"Error: required value after '{argument}'.")
@@ -456,16 +472,24 @@ def main(argv):
             sys.exit(f"Error : unexpected argument '{argument}'.")
     if show_help:
         print("Use : SamReader.py [-i/--input] <input_file.sam> "
-              "[-o/--output <output_file.txt>] [-m/--manual | -m<a-e>...] [-h/--help]")
+              "[-o/--output <output_file.txt>] "
+              "[--position-interval <pb>] [--mapq-interval <score>] "
+              "[-m/--manual | -m<a-e>...] [-h/--help]")
         return
     if sam_file is None:
         sys.exit("Use : SamReader.py [-i/--input] <input_file.sam> "
-                 "[-o/--output <output_file.txt>] [-m/--manual | -m<a-e>...] [-h/--help]")
+                 "[-o/--output <output_file.txt>] "
+                 "[--position-interval <pb>] [--mapq-interval <score>] "
+                 "[-m/--manual | -m<a-e>...] [-h/--help]")
 
     checkFileExistence(sam_file)
 
     # Read file : counting
-    results = analyzeMapping(sam_file)
+    results = analyzeMapping(
+        sam_file,
+        interval_size=position_interval,
+        mapq_size=mapq_interval,
+    )
 
     selected_options = []
     if manual:

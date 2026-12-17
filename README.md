@@ -33,7 +33,7 @@ Le fichier `SamReader.py` se trouve à la racine du dépôt.
 ### Syntaxe
 
 ```bash
-python3 SamReader.py [-i/--input] <fichier_entree.sam> [-o/--output <fichier_rapport.txt>] [-m/--manual] [-h/--help]
+python3 SamReader.py [-i/--input] <fichier_entree.sam> [-o/--output <fichier_rapport.txt>] [--position-interval <pb>] [--mapq-interval <score>] [-m/--manual] [-h/--help]
 ```
 
 Le chemin du fichier SAM peut être indiqué directement ou avec `-i`/`--input`.
@@ -44,6 +44,8 @@ Le chemin du fichier SAM peut être indiqué directement ou avec `-i`/`--input`.
 | :--- | :--- | :--- |
 | `--input <fichier.sam>` | `-i <fichier.sam>` | Fichier SAM à analyser (peut aussi être fourni directement comme premier argument) |
 | `--output <fichier.txt>` | `-o <fichier.txt>` | Génère un rapport texte au chemin indiqué |
+| `--position-interval <pb>` | — | Taille des intervalles de position en paires de bases (défaut : `100000`) |
+| `--mapq-interval <score>` | — | Taille des intervalles MAPQ (défaut : `10`; MAPQ `0` garde son intervalle dédié) |
 | `--manual` | `-m` | Ouvre le menu interactif, qui reste actif jusqu'à ce que `q` soit saisi |
 | `--help` | `-h` | Affiche la syntaxe du script |
 
@@ -53,6 +55,12 @@ Analyser un fichier et générer un rapport :
 
 ```bash
 python3 SamReader.py -i mapping.sam -o Summary.txt
+```
+
+Modifier les tailles des histogrammes de position et de qualité :
+
+```bash
+python3 SamReader.py -i mapping.sam --position-interval 50000 --mapq-interval 5 -mcd
 ```
 
 Ouvrir le menu interactif :
