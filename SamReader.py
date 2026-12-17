@@ -31,18 +31,18 @@ import os, sys, re
 ############### FLAG DESCRIPTIONS ###############
 
 flag_descriptions = {   # dictionary for different flags
-    "read_paired": "Read appartenant à une paire",
-    "read mapped in proper_pair": "Read et partenaire correctement alignés",
-    "read_unmapped": "Read non aligné",
-    "mate_unmapped": "Partenaire non aligné",
-    "read_reverse_strand": "Read aligné sur le brin inverse",
-    "mate_reverse_strand": "Partenaire aligné sur le brin inverse",
-    "first_in_pair": "Premier read de la paire",
-    "second_in_pair": "Second read de la paire",
-    "not_primary_alignment": "Alignement secondaire",
-    "read_failed_filtering": "Échec du contrôle qualité",
-    "PCR_or_duplicate": "Doublon PCR ou optique",
-    "supplementary_alignment": "Alignement supplémentaire"
+    "read_paired": "Read paired: read came from template with multiple segments (typically paired)",
+    "read mapped in proper_pair": "Read mapped in proper pair: both reads in a paired-end template aligned to the reference with the expected orientation and insert size",
+    "read_unmapped": "Read unmapped: the sequencing read did not align to the reference genome",
+    "mate_unmapped": "Mate unmapped: the other read (mate) in the paired-end template did not map to the reference genome",
+    "read_reverse_strand": "Read reverse strand: the aligned read sequence was reverse-complemented to match the reverse (-) strand of the reference genome",
+    "mate_reverse_strand": "Mate reverse strand: the other read in the pair (mate) aligned to the reverse strand of the reference genome",
+    "first_in_pair": "First in pair: this alignment is the first segment of a paired-end sequencing fragment",
+    "second_in_pair": "Second in pair: this alignment is the second segment of a paired-end sequencing fragment",
+    "not_primary_alignment": "Not primary aligment: this aligment is secondary (extra hit) for a sequencing read that mapped to more than one place",
+    "read_failed_filtering": "Read failed filtering: the read failed platform or vendor quality checks",
+    "PCR_or_duplicate": "PCR or duplicate: the alignment is flagged as a duplicate of another read",
+    "supplementary_alignment": "Supplementary aligment: this alignment is an additional linear piece of a chimeric (split) alignment"
 }
 
 ############### FUNCTIONS TO :
@@ -294,7 +294,8 @@ def execute_choice(choice, results):
             print("Properties:")
             for property_name, value in properties.items():
                 if value == 1:
-                    print(" -", flag_descriptions[property_name])
+                    key_properties, explanation = flag_descriptions[property_name].split(":", 1)
+                    print(f" - \033[1m{key_properties}\033[0m:{explanation}")
 
     elif choice == "c":
         print("\n~~~~~ READS DISTRIBUTION ~~~~~")
